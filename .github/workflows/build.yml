@@ -33,6 +33,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: shaketune-aarch64
-      - run: gh release create "$GITHUB_REF_NAME" shaketune-aarch64* --repo "$GITHUB_REPOSITORY" --generate-notes ${{ startsWith(github.ref_name, 'v0.') && '--prerelease' || '' }}
+      - run: |
+          gh release view "$TAG" || gh release create "$TAG" --generate-notes
+          gh release edit "$TAG" --prerelease=${{ startsWith(github.ref_name, 'v0.') }}
+          gh release upload "$TAG" shaketune-aarch64* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
