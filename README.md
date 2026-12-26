@@ -151,7 +151,7 @@ With `CREATE_GRAPH=1` it also draws the vibration over time, which drops while y
 | `CREATE_GRAPH` | `0` | `1` records the vibration and draws the graph |
 
 The program also works without the macro: `shaketune measure-shaper`, `measure-belts`,
-`measure-vibrations` `measure-axes-map` and `hold-frequency` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
+`measure-vibrations`, `measure-axes-map` and `hold-frequency` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
 has a `--help`.
 
 Stopping the program in the middle of a test, with Ctrl+C or `systemctl stop`, puts the input shaper and
