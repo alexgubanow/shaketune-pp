@@ -20,7 +20,7 @@ CAN toolhead board. Stay near the emergency stop on the first run.
 | Test | State |
 |---|---|
 | Input shaper calibration | done |
-| Belts comparison (CoreXY) | done, not yet tested on a real printer |
+| Belts comparison (CoreXY) | done |
 | Vibrations, axes map, static frequency | not yet, use the original Shake&Tune |
 
 ## Compared with the original
