@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(shaketune VERSION 0.4.1 LANGUAGES CXX)
+project(shaketune VERSION 0.5.0 LANGUAGES CXX)
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 11)
   message(FATAL_ERROR "g++ 11 or later is needed (Debian 12 has 12); on older systems use the prebuilt binary")

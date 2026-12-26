@@ -1,0 +1,63 @@
+name: Something went wrong
+description: An error, a crash or a result that cannot be right
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please report problems with the original Klippain Shake&Tune in its own repository, not here.
+  - type: dropdown
+    id: test
+    attributes:
+      label: Which test?
+      options:
+        - AXES_SHAPER_CALIBRATION
+        - COMPARE_BELTS_RESPONSES
+        - CREATE_VIBRATIONS_PROFILE
+        - AXES_MAP_CALIBRATION
+        - EXCITATE_AXIS_AT_FREQ
+        - Installation or update
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Copy the messages from the console, from the macro you typed to the end. Add the graph if there is one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `~/shaketune/shaketune --version`
+    validations:
+      required: true
+  - type: textarea
+    id: printer
+    attributes:
+      label: Printer
+      description: Leave the names and fill in the rest.
+      value: |
+        Printer and kinematics:
+        Host (Raspberry Pi 4, BTT CB1, ...):
+        Accelerometer and how it is connected:
+        Original Shake&Tune also installed:
+    validations:
+      required: true
+  - type: textarea
+    id: section
+    attributes:
+      label: Your [resonance_tester] section
+      render: ini
+  - type: textarea
+    id: log
+    attributes:
+      label: Log of the service
+      description: The output of `journalctl -u shaketune -n 50 --no-pager`
+      render: text
+  - type: textarea
+    id: klippy
+    attributes:
+      label: klippy.log
+      description: Drop the file here if Klipper showed an error or shut down. It holds your printer.cfg, so look for anything private first.

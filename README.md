@@ -11,7 +11,7 @@ by Félix Boisselier. It is not affiliated with the original: please report prob
 
 ![Input shaper graph](docs/input_shaper.png)
 
-*From a simulated printer with a resonance at 60 Hz.*
+*From a generated recording. More graphs and how to read them: [examples](docs/examples.md).*
 
 ## Status
 
@@ -28,38 +28,22 @@ All five tests have run on that printer:
 | Axes map | `AXES_MAP_CALIBRATION` |
 | Static frequency | `EXCITATE_AXIS_AT_FREQ` |
 
+Does it work on yours, or not? Both help: [tell us](https://github.com/alexgubanow/shaketune-pp/issues/new/choose).
+
 ## Compared with the original
 
-Measured on a simulated printer:
+The tests and macro names are the same. With the same settings, the analysis also gives the same numbers, apart
+from a few deliberate differences.
 
 | | Shake&Tune 6.0.0 | Shake&Tune++ |
 |---|---|---|
 | Sweep per axis | 130 s | 16 s |
-| Klipper memory, peak | 293 MB | 37 MB |
-| Longest stall of Klipper | 123 ms | below 10 ms |
+| Klipper memory, peak, on a simulated printer | 293 MB | 37 MB |
+| Longest stall of Klipper, on a simulated printer | 123 ms | below 10 ms |
+| Proven on | many printers | one printer |
 
-On the real printer, Klipper was held up for up to 0.08 s at a time during the sweeps and up to 0.16 s during
-the vibrations profile, without harm. Most of that is its own work of planning the moves.
-
-- The sweep runs at 8 Hz/s. To stay accurate at that speed, the spectrum windows overlap by 87.5 %
-  instead of 50 %. In simulation the shapers stay within 0.2 Hz of a slow sweep.
-- One second at standstill measures the accelerometer noise before anything shakes.
-- A test that lost samples, or that Klipper did not move as planned, is rejected.
-- A shaper has to leave at least 0.5 percentage points less vibration to replace one that was already chosen.
-  Klipper has no such margin, so two nearly equal shapers can swap places from one test to the next. The
-  recommendation can therefore differ from the one of Klipper when shapers are nearly equal.
-- The macros take the parameters of the original except `ACCEL_CHIP` and `MAX_SCALE`. An unknown parameter is
-  an error, so that a typing mistake does not go unnoticed.
-- A speed counts as quiet only if X, Y and both diagonals are quiet at it, and every speed to avoid is listed
-  with its directions. The original rates the average over all angles, which can call a speed quiet that
-  shakes straight walls. The numbers behind it are the same.
-
-On the real printer, eight fast sweeps and four slow ones (130 s) gave the same MZV shaper:
-
-| | Fast, 16 s | Slow, 130 s |
-|---|---|---|
-| X | 62.2 to 62.6 Hz | 62.4 Hz |
-| Y | 55.2 Hz | 55.0 to 55.2 Hz |
+The [full comparison](docs/comparison.md) lists what differs on purpose, what only the original has, and when to
+take which.
 
 ## Requirements
 
@@ -68,38 +52,42 @@ On the real printer, eight fast sweeps and four slow ones (130 s) gave the same 
 
 ## Install
 
-```sh
-git clone https://github.com/alexgubanow/shaketune-pp ~/shaketune-pp
-cd ~/shaketune-pp
-curl -fLO https://github.com/alexgubanow/shaketune-pp/releases/download/v0.4.1/shaketune-aarch64
-curl -fLO https://github.com/alexgubanow/shaketune-pp/releases/download/v0.4.1/shaketune-aarch64.sha256
-sha256sum -c shaketune-aarch64.sha256 && install -m 755 shaketune-aarch64 shaketune
-./shaketune --version
+Run this over SSH as the user of Klipper:
 
-sudo cp klipper/shaketune@.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now shaketune@$USER
-cp klipper/shaketune.cfg ~/printer_data/config/
+```sh
+cd ~
+sudo apt install unzip
+curl -fLO https://github.com/alexgubanow/shaketune-pp/releases/download/v0.5.0/shaketune-aarch64.zip
+unzip -o shaketune-aarch64.zip -d ~/shaketune
+~/shaketune/install.sh
 ```
 
-Add `[include shaketune.cfg]` to `printer.cfg` and restart Klipper. If you use the original Shake&Tune,
-comment out its `[shaketune]` section first, because both have macros with the same names.
+The [installer](package/install.sh) sets up a service, links the macros into your configuration, and adds
+Shake&Tune++ to the update manager of Moonraker. It asks for your password, and tells you what to change in
+`printer.cfg`:
+
+- Add `[include shaketune.cfg]`.
+- If you use the original Shake&Tune, comment out its `[shaketune]` section, because both have macros with the
+  same names.
+
+If you installed version 0.4.1 or older, do the same. The installer replaces the old service, and you can delete
+the folder `~/shaketune-pp` afterwards.
 
 ### Update
 
-A new version often brings new macros, so replace the program and `shaketune.cfg` together:
+Open the update manager in Mainsail or Fluidd and press update at `shaketune`. This replaces the program and the
+macros together, and restarts Klipper.
+
+### Remove
 
 ```sh
-cd ~/shaketune-pp
-git pull
-curl -fLO https://github.com/alexgubanow/shaketune-pp/releases/download/v0.4.1/shaketune-aarch64
-curl -fLO https://github.com/alexgubanow/shaketune-pp/releases/download/v0.4.1/shaketune-aarch64.sha256
-sha256sum -c shaketune-aarch64.sha256 && install -m 755 shaketune-aarch64 shaketune
-cp klipper/shaketune.cfg ~/printer_data/config/
-sudo systemctl restart shaketune@$USER
+sudo systemctl disable --now shaketune
+sudo rm /etc/systemd/system/shaketune.service
+rm -r ~/shaketune ~/printer_data/config/shaketune.cfg
 ```
 
-Then restart Klipper. After `git pull`, take the commands from the new README: they name the new version.
+Then take `[include shaketune.cfg]` out of `printer.cfg`, `[update_manager shaketune]` out of `moonraker.conf`, and
+`shaketune` out of `~/printer_data/moonraker.asvc`.
 
 ### Build it yourself
 
@@ -107,11 +95,15 @@ This needs CMake 3.25, Ninja and g++ 11 or later, for example Debian 12. One com
 about 530 MB of memory, so keep `-j 1` on a board with 1 GB.
 
 ```sh
+git clone https://github.com/alexgubanow/shaketune-pp
+cd shaketune-pp
 sudo apt install cmake ninja-build g++
 cmake --preset release
 cmake --build --preset release -j 1 --target shaketune
-cp build/release/shaketune .
 ```
+
+The program is `build/release/shaketune`. Its service and macros are not installed this way: see
+[install.sh](package/install.sh) for what they need.
 
 ## Use
 
@@ -177,11 +169,11 @@ With `CREATE_GRAPH=1` it also draws the vibration over time, which drops while y
 | `TRAVEL_SPEED` | `120` | Speed to the start [mm/s] |
 | `CREATE_GRAPH` | `0` | `1` records the vibration and draws the graph |
 
-The program also works without the macros. `shaketune measure-shaper`, `measure-belts`, `measure-vibrations`,
+The program also works without the macros. `~/shaketune/shaketune measure-shaper`, `measure-belts`, `measure-vibrations`,
 `measure-axes-map` and `hold-frequency` run a test. `shaketune shaper`, `belts` and `vibrations` analyse
 recordings. Each has a `--help`.
 
-Stopping the program in the middle of a test, with Ctrl+C or `systemctl stop`, puts the input shaper and
+Stopping the program in the middle of a test, with Ctrl+C or `systemctl stop shaketune`, puts the input shaper and
 the velocity limits back once the movement already sent is done. Only `kill -9` leaves them changed until
 Klipper restarts.
 

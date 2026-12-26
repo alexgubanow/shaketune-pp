@@ -1,0 +1,47 @@
+name: It works on my printer
+description: Tell which printers it runs on, that helps to get to version 1.0
+title: "Works on: "
+labels: [works]
+body:
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and kinematics
+      placeholder: Voron Trident, CoreXY
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      placeholder: Raspberry Pi 4
+    validations:
+      required: true
+  - type: input
+    id: accelerometer
+    attributes:
+      label: Accelerometer and how it is connected
+      placeholder: LIS2DW on a CAN toolhead board
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `~/shaketune/shaketune --version`
+    validations:
+      required: true
+  - type: checkboxes
+    id: tests
+    attributes:
+      label: Which tests did you run?
+      options:
+        - label: AXES_SHAPER_CALIBRATION
+        - label: COMPARE_BELTS_RESPONSES
+        - label: CREATE_VIBRATIONS_PROFILE
+        - label: AXES_MAP_CALIBRATION
+        - label: EXCITATE_AXIS_AT_FREQ
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything odd, or a comparison with the original?
