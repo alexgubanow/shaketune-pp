@@ -21,7 +21,7 @@ CAN toolhead board. Stay near the emergency stop on the first run.
 |---|---|
 | Input shaper calibration | done |
 | Belts comparison (CoreXY) | done |
-| Vibrations profile (CoreXY, Cartesian) | new, tested on a simulated printer only |
+| Vibrations profile (CoreXY, Cartesian) | done, tested on the CoreXY printer above |
 | Axes map, static frequency | not yet, use the original Shake&Tune |
 
 ## Compared with the original
@@ -97,7 +97,7 @@ CREATE_VIBRATIONS_PROFILE
 The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper`, `belts` and
 `vibrations`.
 
-`CREATE_VIBRATIONS_PROFILE` moves the head at 100 speeds in 2 directions, which takes about 13 minutes
+`CREATE_VIBRATIONS_PROFILE` moves the head at 100 speeds in 2 directions, which takes about 12 minutes
 with the usual settings, and finds the speeds that shake least.
 
 | Parameter of the first two | Default | Meaning |
