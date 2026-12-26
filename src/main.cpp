@@ -9,6 +9,9 @@
 #include <string>
 #include <string_view>
 
+#include "belts_comparison.hpp"
+#include "belts_graph.hpp"
+#include "belts_report.hpp"
 #include "klipper_client.hpp"
 #include "macro_service.hpp"
 #include "recording.hpp"
@@ -18,7 +21,7 @@
 
 namespace {
 
-struct AnalyzeArguments {
+struct AnalyzeShaperArguments {
     std::filesystem::path recording_file;
     std::filesystem::path graph_file;
     std::filesystem::path json_file;
@@ -26,9 +29,23 @@ struct AnalyzeArguments {
     shaketune::ShaperAnalysisSettings analysis;
 };
 
-struct MeasureArguments {
+struct AnalyzeBeltsArguments {
+    std::filesystem::path belt_a_file;
+    std::filesystem::path belt_b_file;
+    std::filesystem::path graph_file;
+    std::filesystem::path json_file;
+    shaketune::GraphTheme theme = shaketune::GraphTheme::Dark;
+    shaketune::BeltsAnalysisSettings analysis;
+};
+
+struct MeasureShaperArguments {
     std::filesystem::path klipper_socket;
     shaketune::ShaperCalibrationSettings calibration;
+};
+
+struct MeasureBeltsArguments {
+    std::filesystem::path klipper_socket;
+    shaketune::BeltsComparisonSettings comparison;
 };
 
 std::filesystem::path printer_data_directory() {
@@ -40,11 +57,11 @@ std::filesystem::path default_klipper_socket() {
     return printer_data_directory() / "comms" / "klippy.sock";
 }
 
-std::filesystem::path default_shaper_output_directory() {
-    return printer_data_directory() / "config" / "ShakeTune_results" / "input_shaper";
+std::filesystem::path default_results_directory() {
+    return printer_data_directory() / "config" / "ShakeTune_results";
 }
 
-void analyze(const AnalyzeArguments& arguments) {
+void analyze_shaper(const AnalyzeShaperArguments& arguments) {
     const shaketune::ShaperReport report = shaketune::analyze_shaper(
         shaketune::load_klipper_csv(arguments.recording_file), arguments.analysis);
     std::cout << shaketune::describe(report);
@@ -59,12 +76,34 @@ void analyze(const AnalyzeArguments& arguments) {
     }
 }
 
-void measure(const MeasureArguments& arguments) {
+void analyze_belts(const AnalyzeBeltsArguments& arguments) {
+    const shaketune::BeltsReport report = shaketune::compare_belts(
+        shaketune::load_klipper_csv(arguments.belt_a_file),
+        shaketune::load_klipper_csv(arguments.belt_b_file), arguments.analysis);
+    std::cout << shaketune::describe(report);
+    if (!arguments.json_file.empty()) {
+        shaketune::save_json(arguments.json_file, report);
+    }
+    if (!arguments.graph_file.empty()) {
+        shaketune::save_belts_graph(
+            arguments.graph_file, report,
+            fmt::format("Belts comparison: {}", arguments.belt_a_file.stem().string()),
+            arguments.theme);
+    }
+}
+
+void print_line(std::string_view line) {
+    std::cout << line << std::endl;
+}
+
+void measure_shaper(const MeasureShaperArguments& arguments) {
     shaketune::KlipperClient klipper(arguments.klipper_socket);
-    const auto print_line = [](std::string_view line) {
-        std::cout << line << std::endl;
-    };
     shaketune::calibrate_shapers(klipper, arguments.calibration, print_line, print_line);
+}
+
+void measure_belts(const MeasureBeltsArguments& arguments) {
+    shaketune::KlipperClient klipper(arguments.klipper_socket);
+    shaketune::compare_printer_belts(klipper, arguments.comparison, print_line, print_line);
 }
 
 void add_theme_option(CLI::App& command, shaketune::GraphTheme& theme) {
@@ -76,7 +115,22 @@ void add_theme_option(CLI::App& command, shaketune::GraphTheme& theme) {
         ->option_text("dark|light");
 }
 
-void add_analyze_command(CLI::App& app, AnalyzeArguments& arguments) {
+void add_test_options(CLI::App& command, shaketune::ResonanceTestSettings& test) {
+    command.add_option("--freq-start", test.start_frequency_hz, "First frequency tested [Hz]")
+        ->check(CLI::PositiveNumber);
+    command.add_option("--freq-end", test.end_frequency_hz, "Last frequency tested [Hz]")
+        ->check(CLI::PositiveNumber);
+    command.add_option("--hz-per-sec", test.hertz_per_second, "Speed of the sweep, default: 8")
+        ->check(CLI::PositiveNumber);
+    command.add_option("--accel-per-hz", test.acceleration_per_hertz, "Strength of the test")
+        ->check(CLI::PositiveNumber);
+    command
+        .add_option("--sweeping-period", test.sweeping_period_seconds,
+                    "Period of the slow movement under the vibration [s], 0 turns it off")
+        ->check(CLI::NonNegativeNumber);
+}
+
+void add_analyze_shaper_command(CLI::App& app, AnalyzeShaperArguments& arguments) {
     CLI::App& command = *app.add_subcommand("shaper", "Find the best input shaper in a recording");
     command.add_option("recording", arguments.recording_file, "Klipper raw_data CSV file")
         ->required()
@@ -103,13 +157,54 @@ void add_analyze_command(CLI::App& app, AnalyzeArguments& arguments) {
         ->check(CLI::Range(2, 64))
         ->capture_default_str();
     add_theme_option(command, arguments.theme);
-    command.callback([&arguments] { analyze(arguments); });
+    command.callback([&arguments] { analyze_shaper(arguments); });
 }
 
-void add_measure_command(CLI::App& app, MeasureArguments& arguments) {
+void add_analyze_belts_command(CLI::App& app, AnalyzeBeltsArguments& arguments) {
+    CLI::App& command = *app.add_subcommand("belts", "Compare the recordings of two belts");
+    command.add_option("belt-a", arguments.belt_a_file, "Klipper raw_data CSV file of belt A")
+        ->required()
+        ->check(CLI::ExistingFile);
+    command.add_option("belt-b", arguments.belt_b_file, "Klipper raw_data CSV file of belt B")
+        ->required()
+        ->check(CLI::ExistingFile);
+    command.add_option("--graph", arguments.graph_file, "Graph to write: .png, .svg or .pdf");
+    command.add_option("--json", arguments.json_file, "Results to write as JSON");
+    command
+        .add_option("--max-freq", arguments.analysis.max_frequency_hz,
+                    "Highest frequency shown [Hz]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command
+        .add_option("--window-steps", arguments.analysis.steps_per_window,
+                    "Steps that a window of the spectrum takes to pass, Klipper uses 2")
+        ->check(CLI::Range(2, 64))
+        ->capture_default_str();
+    add_theme_option(command, arguments.theme);
+    command.callback([&arguments] { analyze_belts(arguments); });
+}
+
+void add_measure_belts_command(CLI::App& app, MeasureBeltsArguments& arguments) {
+    shaketune::BeltsComparisonSettings& comparison = arguments.comparison;
+    arguments.klipper_socket = default_klipper_socket();
+    comparison.output_directory = default_results_directory() / "belts";
+    CLI::App& command =
+        *app.add_subcommand("measure-belts", "Shake a CoreXY printer and compare its belts");
+    command.add_option("--socket", arguments.klipper_socket, "API socket of Klipper")
+        ->capture_default_str();
+    command.add_option("--output-dir", comparison.output_directory, "Folder for the graphs")
+        ->capture_default_str();
+    command.add_flag("--keep-recordings", comparison.keep_recordings,
+                     "Save the samples as CSV next to the graphs");
+    add_test_options(command, comparison.test);
+    add_theme_option(command, comparison.theme);
+    command.callback([&arguments] { measure_belts(arguments); });
+}
+
+void add_measure_shaper_command(CLI::App& app, MeasureShaperArguments& arguments) {
     shaketune::ShaperCalibrationSettings& calibration = arguments.calibration;
     arguments.klipper_socket = default_klipper_socket();
-    calibration.output_directory = default_shaper_output_directory();
+    calibration.output_directory = default_results_directory() / "input_shaper";
     CLI::App& command =
         *app.add_subcommand("measure-shaper", "Shake the printer and find the best input shapers");
     command.add_option("--axis", calibration.axes, "x, y or xy")
@@ -121,25 +216,7 @@ void add_measure_command(CLI::App& app, MeasureArguments& arguments) {
         ->capture_default_str();
     command.add_flag("--keep-recordings", calibration.keep_recordings,
                      "Save the samples as CSV next to the graphs");
-    command
-        .add_option("--freq-start", calibration.test.start_frequency_hz,
-                    "First frequency tested [Hz]")
-        ->check(CLI::PositiveNumber);
-    command
-        .add_option("--freq-end", calibration.test.end_frequency_hz, "Last frequency tested [Hz]")
-        ->check(CLI::PositiveNumber);
-    command
-        .add_option("--hz-per-sec", calibration.test.hertz_per_second,
-                    "Speed of the sweep, default: 8")
-        ->check(CLI::PositiveNumber);
-    command
-        .add_option("--accel-per-hz", calibration.test.acceleration_per_hertz,
-                    "Strength of the test")
-        ->check(CLI::PositiveNumber);
-    command
-        .add_option("--sweeping-period", calibration.test.sweeping_period_seconds,
-                    "Period of the slow movement under the vibration [s], 0 turns it off")
-        ->check(CLI::NonNegativeNumber);
+    add_test_options(command, calibration.test);
     command
         .add_option("--scv", calibration.square_corner_velocity,
                     "Square corner velocity [mm/s], default: the printer's")
@@ -150,19 +227,17 @@ void add_measure_command(CLI::App& app, MeasureArguments& arguments) {
         ->check(CLI::PositiveNumber)
         ->capture_default_str();
     add_theme_option(command, calibration.theme);
-    command.callback([&arguments] { measure(arguments); });
+    command.callback([&arguments] { measure_shaper(arguments); });
 }
 
 void add_serve_command(CLI::App& app, shaketune::MacroServiceSettings& settings) {
     settings.klipper_socket = default_klipper_socket();
-    settings.shaper_output_directory = default_shaper_output_directory();
+    settings.results_directory = default_results_directory();
     CLI::App& command =
         *app.add_subcommand("serve", "Wait for the macros of klipper/shaketune.cfg");
     command.add_option("--socket", settings.klipper_socket, "API socket of Klipper")
         ->capture_default_str();
-    command
-        .add_option("--output-dir", settings.shaper_output_directory,
-                    "Folder for the shaper graphs")
+    command.add_option("--output-dir", settings.results_directory, "Folder for the graphs")
         ->capture_default_str();
     add_theme_option(command, settings.theme);
     command.callback([&settings] { shaketune::serve_macros_forever(settings); });
@@ -171,13 +246,17 @@ void add_serve_command(CLI::App& app, shaketune::MacroServiceSettings& settings)
 }
 
 int main(int argc, char** argv) {
-    CLI::App app{"Shake&Tune++: input shaper calibration for Klipper"};
+    CLI::App app{"Shake&Tune++: input shaper and belt tests for Klipper"};
     app.require_subcommand(1);
-    AnalyzeArguments analyze_arguments;
-    MeasureArguments measure_arguments;
+    AnalyzeShaperArguments analyze_shaper_arguments;
+    AnalyzeBeltsArguments analyze_belts_arguments;
+    MeasureShaperArguments measure_shaper_arguments;
+    MeasureBeltsArguments measure_belts_arguments;
     shaketune::MacroServiceSettings service_settings;
-    add_analyze_command(app, analyze_arguments);
-    add_measure_command(app, measure_arguments);
+    add_analyze_shaper_command(app, analyze_shaper_arguments);
+    add_analyze_belts_command(app, analyze_belts_arguments);
+    add_measure_shaper_command(app, measure_shaper_arguments);
+    add_measure_belts_command(app, measure_belts_arguments);
     add_serve_command(app, service_settings);
     try {
         app.parse(argc, argv);

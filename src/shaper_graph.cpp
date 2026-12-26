@@ -7,10 +7,11 @@
 #include <cplotplot/cplotplot.hpp>
 #include <cstdint>
 #include <iterator>
-#include <stdexcept>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "graph_file.hpp"
 
 namespace shaketune {
 namespace {
@@ -145,10 +146,7 @@ std::vector<cplotplot::Readout> result_readouts(const ShaperRecommendation& reco
 
 void save_shaper_graph(const std::filesystem::path& png_svg_or_pdf_file, const ShaperReport& report,
                        const std::string& title, GraphTheme theme) {
-    cplotplot::Figure figure({.width_mm = 270.0,
-                              .height_mm = 230.0,
-                              .theme = theme == GraphTheme::Light ? cplotplot::themes::light()
-                                                                  : cplotplot::themes::dark()});
+    cplotplot::Figure figure({.width_mm = 270.0, .height_mm = 230.0, .theme = figure_theme(theme)});
     figure.gridspec(3, 2, {.width_ratios = {2.6, 1.0}, .height_ratios = {3.0, 1.6, 2.4}});
     cplotplot::Axes& spectrogram = figure.subplot({.row = 2});
     cplotplot::Axes& frequency_profile = figure.subplot({.row = 0}, {.share_x = &spectrogram});
@@ -158,11 +156,7 @@ void save_shaper_graph(const std::filesystem::path& png_svg_or_pdf_file, const S
     draw_spectrogram(spectrogram, report);
     figure.readout({.row = 0, .column = 1, .row_span = 2}, result_readouts(report.recommendation));
     figure.suptitle(title);
-    const cplotplot::Expected<void> saved = figure.save(png_svg_or_pdf_file, {.dpi = 200.0});
-    if (!saved) {
-        throw std::runtime_error(
-            fmt::format("cannot draw {}: {}", png_svg_or_pdf_file.string(), saved.error().message));
-    }
+    save_figure(figure, png_svg_or_pdf_file);
 }
 
 }

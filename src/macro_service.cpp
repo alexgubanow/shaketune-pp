@@ -21,6 +21,7 @@ namespace shaketune {
 namespace {
 
 constexpr std::string_view kShaperMethod = "shaketune_axes_shaper_calibration";
+constexpr std::string_view kBeltsMethod = "shaketune_compare_belts";
 constexpr std::string_view kMessageMacro = "_SHAKETUNE_MESSAGE";
 constexpr std::chrono::seconds kReconnectDelay{2};
 
@@ -67,19 +68,39 @@ void return_free_memory_to_system() {
     ::malloc_trim(0);
 }
 
+ResonanceTestSettings test_settings(const nlohmann::json& parameters) {
+    ResonanceTestSettings settings;
+    settings.start_frequency_hz = positive_number(parameters, "FREQ_START");
+    settings.end_frequency_hz = positive_number(parameters, "FREQ_END");
+    settings.hertz_per_second = positive_number(parameters, "HZ_PER_SEC");
+    settings.acceleration_per_hertz = positive_number(parameters, "ACCEL_PER_HZ");
+    return settings;
+}
+
 void run_macro(KlipperClient& klipper, const RemoteCall& call,
                const MacroServiceSettings& settings) {
     try {
-        const ShaperCalibrationSettings calibration =
-            shaper_settings_from_macro(call.parameters.at("parameters"), settings);
-        show_in_console(klipper, "Shake&Tune++: measuring the input shapers");
-        calibrate_shapers(
-            klipper, calibration, [](std::string_view) {},
-            [&klipper](std::string_view result) { show_in_console(klipper, result); });
+        const nlohmann::json& parameters = call.parameters.at("parameters");
+        const auto ignore_progress = [](std::string_view) {
+        };
+        const auto show_result = [&klipper](std::string_view result) {
+            show_in_console(klipper, result);
+        };
+        if (call.method == kBeltsMethod) {
+            const BeltsComparisonSettings comparison =
+                belts_settings_from_macro(parameters, settings);
+            show_in_console(klipper, "Shake&Tune++: comparing the belts");
+            compare_printer_belts(klipper, comparison, ignore_progress, show_result);
+        } else {
+            const ShaperCalibrationSettings calibration =
+                shaper_settings_from_macro(parameters, settings);
+            show_in_console(klipper, "Shake&Tune++: measuring the input shapers");
+            calibrate_shapers(klipper, calibration, ignore_progress, show_result);
+        }
         show_in_console(klipper, "Shake&Tune++: done");
     } catch (const std::exception& error) {
         std::cerr << "error: " << error.what() << std::endl;
-        show_in_console(klipper, fmt::format("Shake&Tune error: {}", error.what()));
+        show_in_console(klipper, fmt::format("Shake&Tune++ error: {}", error.what()));
     }
 }
 
@@ -89,19 +110,26 @@ ShaperCalibrationSettings shaper_settings_from_macro(const nlohmann::json& macro
                                                      const MacroServiceSettings& service) {
     ShaperCalibrationSettings settings;
     settings.axes = axes_to_test(macro_parameters);
-    settings.output_directory = service.shaper_output_directory;
+    settings.output_directory = service.results_directory / "input_shaper";
     settings.theme = service.theme;
     settings.square_corner_velocity = positive_number(macro_parameters, "SCV");
     settings.max_smoothing = positive_number(macro_parameters, "MAX_SMOOTHING");
-    settings.test.start_frequency_hz = positive_number(macro_parameters, "FREQ_START");
-    settings.test.end_frequency_hz = positive_number(macro_parameters, "FREQ_END");
-    settings.test.hertz_per_second = positive_number(macro_parameters, "HZ_PER_SEC");
-    settings.test.acceleration_per_hertz = positive_number(macro_parameters, "ACCEL_PER_HZ");
+    settings.test = test_settings(macro_parameters);
+    return settings;
+}
+
+BeltsComparisonSettings belts_settings_from_macro(const nlohmann::json& macro_parameters,
+                                                  const MacroServiceSettings& service) {
+    BeltsComparisonSettings settings;
+    settings.output_directory = service.results_directory / "belts";
+    settings.theme = service.theme;
+    settings.test = test_settings(macro_parameters);
     return settings;
 }
 
 void serve_macros_until_disconnected(KlipperClient& klipper, const MacroServiceSettings& settings) {
     klipper.register_remote_method(kShaperMethod);
+    klipper.register_remote_method(kBeltsMethod);
     while (true) {
         run_macro(klipper, klipper.wait_for_remote_call(), settings);
         return_free_memory_to_system();

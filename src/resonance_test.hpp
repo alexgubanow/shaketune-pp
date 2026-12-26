@@ -27,7 +27,13 @@ struct ResonanceTesterConfig {
     std::string accelerometer_y;
 };
 
+struct ResonanceTestTarget {
+    std::array<double, 3> direction_xyz{};
+    std::string accelerometer;
+};
+
 struct PrinterState {
+    std::string kinematics;
     std::string homed_axes;
     double square_corner_velocity = 0.0;
     bool has_unfinished_print = false;
@@ -39,8 +45,11 @@ void require_printer_ready(KlipperClient& klipper);
 
 PrinterState query_printer(KlipperClient& klipper);
 
+void require_ready_for_test(const PrinterState& printer);
+
 AccelerometerRecording run_resonance_test(const KlipperClient& klipper, const PrinterState& printer,
-                                          char axis, const ResonanceTestSettings& settings,
+                                          const ResonanceTestTarget& target,
+                                          const ResonanceTestSettings& settings,
                                           const std::function<void(std::string_view)>& on_progress);
 
 }

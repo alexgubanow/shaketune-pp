@@ -1,6 +1,6 @@
 # Shake&Tune++
 
-Fast input shaper calibration for [Klipper](https://www.klipper3d.org/), written in C++.
+Fast input shaper calibration and belts comparison for [Klipper](https://www.klipper3d.org/), written in C++.
 
 It runs as its own program next to Klipper and talks to it over the API socket. The sweep is sent as
 G-code and the accelerometer samples are collected outside Klipper, so nothing heavy runs inside it.
@@ -20,7 +20,8 @@ CAN toolhead board. Stay near the emergency stop on the first run.
 | Test | State |
 |---|---|
 | Input shaper calibration | done |
-| Belts comparison, vibrations, axes map, static frequency | not yet, use the original Shake&Tune |
+| Belts comparison (CoreXY) | done, not yet tested on a real printer |
+| Vibrations, axes map, static frequency | not yet, use the original Shake&Tune |
 
 ## Compared with the original
 
@@ -57,7 +58,7 @@ On the real printer, eight fast sweeps and four slow ones (130 s) gave the same 
 ```sh
 git clone https://github.com/alexgubanow/shaketune-pp ~/shaketune-pp
 cd ~/shaketune-pp
-curl -fL -o shaketune https://github.com/alexgubanow/shaketune-pp/releases/download/v0.1.0/shaketune-aarch64
+curl -fL -o shaketune https://github.com/alexgubanow/shaketune-pp/releases/download/v0.2.0/shaketune-aarch64
 chmod +x shaketune
 ./shaketune --help
 
@@ -84,25 +85,29 @@ cp build/release/shaketune .
 
 ## Use
 
-Home the printer, then run:
+Home the printer, then run one of these:
 
 ```
 AXES_SHAPER_CALIBRATION
+COMPARE_BELTS_RESPONSES
 ```
 
-The graphs are saved in `~/printer_data/config/ShakeTune_results/input_shaper`.
+The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper` and `belts`.
 
-| Parameter | Default | Meaning |
+| Parameter of both | Default | Meaning |
 |---|---|---|
-| `AXIS` | `all` | `x`, `y` or `all` |
 | `FREQ_START`, `FREQ_END` | `[resonance_tester]` | Range of the sweep [Hz] |
 | `HZ_PER_SEC` | `8` | Speed of the sweep |
 | `ACCEL_PER_HZ` | `[resonance_tester]` | Strength of the vibration |
+
+| Only for `AXES_SHAPER_CALIBRATION` | Default | Meaning |
+|---|---|---|
+| `AXIS` | `all` | `x`, `y` or `all` |
 | `SCV` | from the printer | Square corner velocity [mm/s] |
 | `MAX_SMOOTHING` | none | Largest smoothing allowed |
 
-The program also works without the macro: see `shaketune measure-shaper --help` to run a test, and
-`shaketune shaper --help` to analyse a recording of Klipper.
+The program also works without the macro: `shaketune measure-shaper` and `shaketune measure-belts`
+run a test, `shaketune shaper` and `shaketune belts` analyse recordings of Klipper. Each has a `--help`.
 
 If the program is killed in the middle of a test, the input shaper stays off and the velocity limits
 stay changed until Klipper restarts.

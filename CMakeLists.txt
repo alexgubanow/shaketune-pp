@@ -21,8 +21,12 @@ target_compile_definitions(header_libraries INTERFACE FMT_HEADER_ONLY POCKETFFT_
 
 add_library(shaketune_core STATIC
   src/accelerometer.cpp
+  src/belts_comparison.cpp
+  src/belts_graph.cpp
+  src/belts_report.cpp
   src/file_descriptor.cpp
   src/gcode_motion.cpp
+  src/graph_file.cpp
   src/input_shaping.cpp
   src/klipper_client.cpp
   src/macro_service.cpp
@@ -35,6 +39,7 @@ add_library(shaketune_core STATIC
   src/shaper_graph.cpp
   src/shaper_report.cpp
   src/spectrum.cpp
+  src/timestamp.cpp
   src/vibration_sweep.cpp)
 target_include_directories(shaketune_core PUBLIC src)
 target_link_libraries(shaketune_core
@@ -52,7 +57,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(core_test tests/shaper_test.cpp tests/klipper_test.cpp tests/motion_test.cpp)
+  add_executable(core_test tests/shaper_test.cpp tests/klipper_test.cpp tests/motion_test.cpp tests/belts_test.cpp)
   target_include_directories(core_test SYSTEM PRIVATE third_party/doctest)
   target_link_libraries(core_test PRIVATE shaketune_core)
   if(SHAKETUNE_STATIC)

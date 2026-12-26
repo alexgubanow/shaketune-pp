@@ -128,15 +128,18 @@ TEST_CASE("the printer state is queried") {
     std::string print_state = "paused";
     const FakeKlipper server([&print_state](const nlohmann::json& request) {
         return std::vector<nlohmann::json>{success(
-            request,
-            {{"status",
-              {{"toolhead", {{"homed_axes", "xyz"}, {"square_corner_velocity", 7.5}}},
-               {"print_stats", {{"state", print_state}}},
-               {"configfile", {{"settings", {{"resonance_tester", tester_section()}}}}}}}})};
+            request, {{"status",
+                       {{"toolhead", {{"homed_axes", "xyz"}, {"square_corner_velocity", 7.5}}},
+                        {"print_stats", {{"state", print_state}}},
+                        {"configfile",
+                         {{"settings",
+                           {{"printer", {{"kinematics", "corexy"}}},
+                            {"resonance_tester", tester_section()}}}}}}}})};
     });
     shaketune::KlipperClient klipper(FakeKlipper::socket_file());
     const shaketune::PrinterState paused = shaketune::query_printer(klipper);
     CHECK(paused.homed_axes == "xyz");
+    CHECK(paused.kinematics == "corexy");
     CHECK(paused.square_corner_velocity == 7.5);
     CHECK(paused.has_unfinished_print);
     CHECK(paused.tester.accelerometer_y == "adxl345 bed");
@@ -198,6 +201,8 @@ TEST_CASE("a resonance test shakes with G-code and keeps the samples itself") {
                                                      .travel_speed = 50.0,
                                                      .accelerometer_x = "lis3dh",
                                                      .accelerometer_y = "adxl345 bed"}};
+    const shaketune::ResonanceTestTarget target{.direction_xyz = {0.0, 1.0, 0.0},
+                                                .accelerometer = printer.tester.accelerometer_y};
     const double planned_seconds =
         shaketune::translate_to_gcode(shaketune::plan_vibration_sweep(printer.tester.sweep),
                                       {0.0, 1.0, 0.0}, 3000.0)
@@ -252,8 +257,8 @@ TEST_CASE("a resonance test shakes with G-code and keeps the samples itself") {
     const shaketune::KlipperClient klipper(FakeKlipper::socket_file());
 
     SUBCASE("undisturbed") {
-        const shaketune::AccelerometerRecording recording =
-            shaketune::run_resonance_test(klipper, printer, 'y', settings, [](std::string_view) {});
+        const shaketune::AccelerometerRecording recording = shaketune::run_resonance_test(
+            klipper, printer, target, settings, [](std::string_view) {});
         CHECK(recording.time_seconds == std::vector<double>{100.5, 101.0});
         CHECK(recording.acceleration_xyz[2] == std::vector<double>{4.0, 7.0});
         CHECK(scripts[1].find("G1 X150.000000 Y150.000000 Z19.900000 F3000.000") !=
@@ -264,16 +269,16 @@ TEST_CASE("a resonance test shakes with G-code and keeps the samples itself") {
     }
     SUBCASE("the accelerometer is noisy") {
         standstill_noise = 9000.0;
-        CHECK_THROWS_AS(
-            shaketune::run_resonance_test(klipper, printer, 'y', settings, [](std::string_view) {}),
-            std::runtime_error);
+        CHECK_THROWS_AS(shaketune::run_resonance_test(klipper, printer, target, settings,
+                                                      [](std::string_view) {}),
+                        std::runtime_error);
         CHECK(scripts[scripts.size() - 2] == "G4 P1000\nM400");
     }
     SUBCASE("Klipper ran out of moves") {
         stall_count_after_motion = 1;
-        CHECK_THROWS_AS(
-            shaketune::run_resonance_test(klipper, printer, 'y', settings, [](std::string_view) {}),
-            std::runtime_error);
+        CHECK_THROWS_AS(shaketune::run_resonance_test(klipper, printer, target, settings,
+                                                      [](std::string_view) {}),
+                        std::runtime_error);
     }
     CHECK(scripts.back() ==
           "SET_VELOCITY_LIMIT VELOCITY=300.000 ACCEL=3000.000 MINIMUM_CRUISE_RATIO=0.500\n"
@@ -296,11 +301,11 @@ TEST_CASE("macro calls are kept until they are asked for") {
 
 TEST_CASE("macro parameters become shaper settings") {
     const shaketune::MacroServiceSettings service{.klipper_socket = {},
-                                                  .shaper_output_directory = "results"};
+                                                  .results_directory = "results"};
     const shaketune::ShaperCalibrationSettings defaults =
         shaketune::shaper_settings_from_macro(nlohmann::json::object(), service);
     CHECK(defaults.axes == "xy");
-    CHECK(defaults.output_directory == "results");
+    CHECK(defaults.output_directory == std::filesystem::path("results") / "input_shaper");
     CHECK_FALSE(defaults.test.hertz_per_second);
 
     const shaketune::ShaperCalibrationSettings chosen = shaketune::shaper_settings_from_macro(
@@ -309,6 +314,11 @@ TEST_CASE("macro parameters become shaper settings") {
     CHECK(chosen.test.hertz_per_second == 2.0);
     CHECK_FALSE(chosen.test.end_frequency_hz);
     CHECK(chosen.square_corner_velocity == 7.5);
+
+    const shaketune::BeltsComparisonSettings belts =
+        shaketune::belts_settings_from_macro({{"HZ_PER_SEC", "4"}}, service);
+    CHECK(belts.test.hertz_per_second == 4.0);
+    CHECK(belts.output_directory == std::filesystem::path("results") / "belts");
 
     CHECK_THROWS_WITH_AS(shaketune::shaper_settings_from_macro({{"AXIS", "z"}}, service),
                          "AXIS must be x, y or all, not z", std::runtime_error);

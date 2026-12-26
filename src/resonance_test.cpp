@@ -180,25 +180,32 @@ PrinterState query_printer(KlipperClient& klipper) {
     const nlohmann::json& settings = status.at("configfile").at("settings");
     const std::string print_state =
         status.value("print_stats", nlohmann::json::object()).value("state", "standby");
-    return {.homed_axes = toolhead.at("homed_axes").get<std::string>(),
+    return {.kinematics = settings.at("printer").at("kinematics").get<std::string>(),
+            .homed_axes = toolhead.at("homed_axes").get<std::string>(),
             .square_corner_velocity = toolhead.at("square_corner_velocity").get<double>(),
             .has_unfinished_print = print_state == "printing" || print_state == "paused",
             .has_input_shaper = settings.contains("input_shaper"),
             .tester = read_tester_config(settings)};
 }
 
+void require_ready_for_test(const PrinterState& printer) {
+    if (printer.has_unfinished_print) {
+        throw std::runtime_error("a print is running or paused");
+    }
+    if (printer.homed_axes != "xyz") {
+        throw std::runtime_error("home the printer first");
+    }
+}
+
 AccelerometerRecording run_resonance_test(
-    const KlipperClient& klipper, const PrinterState& printer, char axis,
+    const KlipperClient& klipper, const PrinterState& printer, const ResonanceTestTarget& target,
     const ResonanceTestSettings& settings,
     const std::function<void(std::string_view)>& on_progress) {
-    const bool is_x = axis == 'x';
-    const std::array<double, 3> direction =
-        is_x ? std::array{1.0, 0.0, 0.0} : std::array{0.0, 1.0, 0.0};
     KlipperClient motion_client = klipper.connect_again();
     const MotionState before = query_motion(motion_client);
     const VibrationSweep sweep = chosen_sweep(printer.tester.sweep, settings);
-    const GcodeMotion motion =
-        translate_to_gcode(plan_vibration_sweep(sweep), direction, before.max_acceleration);
+    const GcodeMotion motion = translate_to_gcode(plan_vibration_sweep(sweep), target.direction_xyz,
+                                                  before.max_acceleration);
     const InputShapingCommands shaping =
         printer.has_input_shaper ? query_input_shaping(klipper) : InputShapingCommands{};
     const std::string restore_script = fmt::format(
@@ -209,10 +216,8 @@ AccelerometerRecording run_resonance_test(
     try {
         motion_client.run_gcode(travel_script(printer.tester, before));
         motion_client.run_gcode(shaping.turn_off);
-        AccelerometerRecording recording =
-            move_and_record(motion_client, motion,
-                            is_x ? printer.tester.accelerometer_x : printer.tester.accelerometer_y,
-                            sweep.acceleration_per_hertz, on_progress);
+        AccelerometerRecording recording = move_and_record(
+            motion_client, motion, target.accelerometer, sweep.acceleration_per_hertz, on_progress);
         motion_client.run_gcode(restore_script);
         return recording;
     } catch (const std::exception&) {

@@ -1,31 +1,18 @@
 #include "shaper_calibration.hpp"
 
-#include <fmt/chrono.h>
 #include <fmt/format.h>
 
-#include <chrono>
-#include <ctime>
-#include <stdexcept>
-
 #include "recording.hpp"
+#include "timestamp.hpp"
 
 namespace shaketune {
 namespace {
 
-std::string local_timestamp() {
-    const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm local{};
-    ::localtime_r(&now, &local);
-    return fmt::format("{:%Y%m%d_%H%M%S}", local);
-}
-
-void require_ready_for_test(const PrinterState& printer) {
-    if (printer.has_unfinished_print) {
-        throw std::runtime_error("a print is running or paused");
+ResonanceTestTarget target_for_axis(char axis, const ResonanceTesterConfig& tester) {
+    if (axis == 'x') {
+        return {.direction_xyz = {1.0, 0.0, 0.0}, .accelerometer = tester.accelerometer_x};
     }
-    if (printer.homed_axes != "xyz") {
-        throw std::runtime_error("home the printer first");
-    }
+    return {.direction_xyz = {0.0, 1.0, 0.0}, .accelerometer = tester.accelerometer_y};
 }
 
 }
@@ -41,7 +28,8 @@ void calibrate_shapers(KlipperClient& klipper, const ShaperCalibrationSettings& 
         const std::string timestamp = local_timestamp();
         const std::string result_name = fmt::format("inputshaper_{}_axis_{}", timestamp, axis);
         const AccelerometerRecording recording =
-            run_resonance_test(klipper, printer, axis, settings.test, on_test_progress);
+            run_resonance_test(klipper, printer, target_for_axis(axis, printer.tester),
+                               settings.test, on_test_progress);
         if (settings.keep_recordings) {
             save_klipper_csv(settings.output_directory / (result_name + ".csv"), recording);
         }
