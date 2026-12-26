@@ -23,7 +23,7 @@ CAN toolhead board. Stay near the emergency stop on the first run.
 | Belts comparison (CoreXY) | done |
 | Vibrations profile (CoreXY, Cartesian) | done, tested on the CoreXY printer above |
 | Axes map | new, tested on a simulated printer only |
-| Static frequency | not yet, use the original Shake&Tune |
+| Static frequency | new, tested on a simulated printer only |
 
 ## Compared with the original
 
@@ -63,7 +63,7 @@ On the real printer, eight fast sweeps and four slow ones (130 s) gave the same 
 ```sh
 git clone https://github.com/alexgubanow/shaketune-pp ~/shaketune-pp
 cd ~/shaketune-pp
-curl -fL -o shaketune https://github.com/alexgubanow/shaketune-pp/releases/download/v0.3.0/shaketune-aarch64
+curl -fL -o shaketune https://github.com/alexgubanow/shaketune-pp/releases/download/v0.4.0/shaketune-aarch64
 chmod +x shaketune
 ./shaketune --help
 
@@ -97,16 +97,20 @@ AXES_SHAPER_CALIBRATION
 COMPARE_BELTS_RESPONSES
 CREATE_VIBRATIONS_PROFILE
 AXES_MAP_CALIBRATION
+EXCITATE_AXIS_AT_FREQ
 ```
 
-The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper`, `belts` and
-`vibrations`.
+The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper`, `belts`,
+`vibrations` and `static_frequency`.
 
 `CREATE_VIBRATIONS_PROFILE` moves the head at 100 speeds in 2 directions, which takes about 12 minutes
 with the usual settings, and finds the speeds that shake least.
 
 `AXES_MAP_CALIBRATION` finds the `axes_map` of the accelerometer in a few seconds. It moves the head 30 mm
 to the right and back, then 30 mm to the back and back. Z needs no movement, because the gravity shows it.
+
+`EXCITATE_AXIS_AT_FREQ` shakes at one frequency, so that you can touch the printer and find what rattles.
+With `CREATE_GRAPH=1` it also draws the vibration over time, which drops while you hold the right part.
 
 | Parameter of the first two | Default | Meaning |
 |---|---|---|
@@ -136,8 +140,18 @@ to the right and back, then 30 mm to the back and back. Z needs no movement, bec
 | `ACCEL` | `1500` | Acceleration [mm/s²] |
 | `TRAVEL_SPEED` | `120` | Speed to the center of the bed [mm/s] |
 
+| Only for `EXCITATE_AXIS_AT_FREQ` | Default | Meaning |
+|---|---|---|
+| `AXIS` | `x` | `x`, `y`, or `a` and `b` for the belts of a CoreXY |
+| `FREQUENCY` | `25` | Frequency [Hz] |
+| `DURATION` | `30` | How long [s] |
+| `ACCEL_PER_HZ` | `[resonance_tester]` | Strength of the vibration |
+| `Z_HEIGHT` | `[resonance_tester]` | Height of the nozzle [mm] |
+| `TRAVEL_SPEED` | `120` | Speed to the start [mm/s] |
+| `CREATE_GRAPH` | `0` | `1` records the vibration and draws the graph |
+
 The program also works without the macro: `shaketune measure-shaper`, `measure-belts`,
-`measure-vibrations` and `measure-axes-map` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
+`measure-vibrations` `measure-axes-map` and `hold-frequency` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
 has a `--help`.
 
 Stopping the program in the middle of a test, with Ctrl+C or `systemctl stop`, puts the input shaper and

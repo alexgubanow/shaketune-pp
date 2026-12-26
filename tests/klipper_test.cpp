@@ -328,6 +328,14 @@ TEST_CASE("macro parameters become shaper settings") {
     CHECK(vibrations.test.size_mm == 100.0);
     CHECK(vibrations.output_directory == std::filesystem::path("results") / "vibrations");
 
+    const shaketune::StaticFrequencySettings vibration =
+        shaketune::static_frequency_settings_from_macro(
+            {{"AXIS", "B"}, {"FREQUENCY", "56"}, {"DURATION", ""}, {"CREATE_GRAPH", "1"}}, service);
+    CHECK(vibration.axis == "b");
+    CHECK(vibration.frequency_hz == 56.0);
+    CHECK(vibration.duration_seconds == 30.0);
+    CHECK(vibration.with_graph);
+
     CHECK_THROWS_WITH_AS(shaketune::shaper_settings_from_macro({{"AXIS", "z"}}, service),
                          "AXIS must be x, y or all, not z", std::runtime_error);
     CHECK_THROWS_WITH_AS(shaketune::shaper_settings_from_macro({{"SCV", "fast"}}, service),

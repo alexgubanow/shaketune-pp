@@ -24,6 +24,7 @@ constexpr std::string_view kShaperMethod = "shaketune_axes_shaper_calibration";
 constexpr std::string_view kBeltsMethod = "shaketune_compare_belts";
 constexpr std::string_view kAxesMapMethod = "shaketune_axes_map_calibration";
 constexpr std::string_view kVibrationsMethod = "shaketune_create_vibrations_profile";
+constexpr std::string_view kStaticFrequencyMethod = "shaketune_excitate_axis_at_freq";
 constexpr std::string_view kMessageMacro = "_SHAKETUNE_MESSAGE";
 constexpr std::chrono::seconds kReconnectDelay{2};
 
@@ -45,11 +46,15 @@ double number_or(const nlohmann::json& parameters, const std::string& name, doub
     return positive_number(parameters, name).value_or(usual);
 }
 
-std::string axes_to_test(const nlohmann::json& parameters) {
-    std::string axis = parameters.value("AXIS", "all");
-    std::ranges::transform(axis, axis.begin(), [](unsigned char letter) {
+std::string lower_case(std::string text) {
+    std::ranges::transform(text, text.begin(), [](unsigned char letter) {
         return static_cast<char>(std::tolower(letter));
     });
+    return text;
+}
+
+std::string axes_to_test(const nlohmann::json& parameters) {
+    const std::string axis = lower_case(parameters.value("AXIS", "all"));
     if (axis == "all") {
         return "xy";
     }
@@ -100,6 +105,14 @@ void run_macro(KlipperClient& klipper, const RemoteCall& call,
         } else if (call.method == kAxesMapMethod) {
             show_in_console(klipper, "Shake&Tune++: finding the axes map of the accelerometer");
             calibrate_axes_map(klipper, axes_map_settings_from_macro(parameters), show);
+        } else if (call.method == kStaticFrequencyMethod) {
+            const StaticFrequencySettings vibration =
+                static_frequency_settings_from_macro(parameters, settings);
+            show_in_console(
+                klipper,
+                fmt::format("Shake&Tune++: holding axis {} at {:.1f} Hz for {:.0f} s",
+                            vibration.axis, vibration.frequency_hz, vibration.duration_seconds));
+            hold_static_frequency(klipper, vibration, show);
         } else if (call.method == kVibrationsMethod) {
             const VibrationsProfileSettings profile =
                 vibrations_settings_from_macro(parameters, settings);
@@ -165,11 +178,27 @@ VibrationsProfileSettings vibrations_settings_from_macro(const nlohmann::json& m
     return settings;
 }
 
+StaticFrequencySettings static_frequency_settings_from_macro(const nlohmann::json& macro_parameters,
+                                                             const MacroServiceSettings& service) {
+    StaticFrequencySettings settings;
+    settings.axis = lower_case(macro_parameters.value("AXIS", settings.axis));
+    settings.frequency_hz = number_or(macro_parameters, "FREQUENCY", settings.frequency_hz);
+    settings.duration_seconds = number_or(macro_parameters, "DURATION", settings.duration_seconds);
+    settings.acceleration_per_hertz = positive_number(macro_parameters, "ACCEL_PER_HZ");
+    settings.height_mm = positive_number(macro_parameters, "Z_HEIGHT");
+    settings.travel_speed = number_or(macro_parameters, "TRAVEL_SPEED", settings.travel_speed);
+    settings.with_graph = macro_parameters.value("CREATE_GRAPH", "0") == "1";
+    settings.output_directory = service.results_directory / "static_frequency";
+    settings.theme = service.theme;
+    return settings;
+}
+
 void serve_macros_until_disconnected(KlipperClient& klipper, const MacroServiceSettings& settings) {
     klipper.register_remote_method(kShaperMethod);
     klipper.register_remote_method(kBeltsMethod);
     klipper.register_remote_method(kVibrationsMethod);
     klipper.register_remote_method(kAxesMapMethod);
+    klipper.register_remote_method(kStaticFrequencyMethod);
     while (true) {
         run_macro(klipper, klipper.wait_for_remote_call(), settings);
         return_free_memory_to_system();

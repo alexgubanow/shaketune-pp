@@ -20,4 +20,7 @@ struct AccelerationPhase {
 
 std::vector<AccelerationPhase> plan_vibration_sweep(const VibrationSweep& sweep);
 
+std::vector<AccelerationPhase> plan_static_vibration(double frequency_hz, double duration_seconds,
+                                                     double acceleration_per_hertz);
+
 }

@@ -1,5 +1,6 @@
 #include "vibration_sweep.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -61,6 +62,23 @@ std::vector<AccelerationPhase> plan_vibration_sweep(const VibrationSweep& sweep)
                                  sweep.sweeping_period_seconds);
     }
     return pulses;
+}
+
+std::vector<AccelerationPhase> plan_static_vibration(double frequency_hz, double duration_seconds,
+                                                     double acceleration_per_hertz) {
+    if (!(frequency_hz > 0.0 && duration_seconds > 0.0 && acceleration_per_hertz > 0.0)) {
+        throw std::runtime_error("the vibration needs a positive frequency, duration and strength");
+    }
+    const double quarter_period = 0.25 / frequency_hz;
+    const double acceleration = acceleration_per_hertz * frequency_hz;
+    const long periods = std::max(std::lround(duration_seconds * frequency_hz), 1L);
+    std::vector<AccelerationPhase> phases;
+    for (long period = 0; period < periods; ++period) {
+        for (const double direction : {1.0, -1.0, -1.0, 1.0}) {
+            phases.push_back({quarter_period, direction * acceleration, frequency_hz});
+        }
+    }
+    return phases;
 }
 
 }

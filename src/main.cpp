@@ -19,6 +19,7 @@
 #include "shaper_calibration.hpp"
 #include "shaper_graph.hpp"
 #include "shaper_report.hpp"
+#include "static_frequency_test.hpp"
 #include "vibration_recordings.hpp"
 #include "vibrations_graph.hpp"
 #include "vibrations_profile.hpp"
@@ -60,6 +61,11 @@ struct MeasureVibrationsArguments {
 struct MeasureAxesMapArguments {
     std::filesystem::path klipper_socket;
     shaketune::AxesMapCalibrationSettings calibration;
+};
+
+struct HoldFrequencyArguments {
+    std::filesystem::path klipper_socket;
+    shaketune::StaticFrequencySettings vibration;
 };
 
 struct MeasureShaperArguments {
@@ -149,6 +155,11 @@ void measure_belts(const MeasureBeltsArguments& arguments) {
 void measure_axes_map(const MeasureAxesMapArguments& arguments) {
     shaketune::KlipperClient klipper(arguments.klipper_socket);
     shaketune::calibrate_axes_map(klipper, arguments.calibration, print_line);
+}
+
+void hold_frequency(const HoldFrequencyArguments& arguments) {
+    shaketune::KlipperClient klipper(arguments.klipper_socket);
+    shaketune::hold_static_frequency(klipper, arguments.vibration, print_line);
 }
 
 void measure_vibrations(const MeasureVibrationsArguments& arguments) {
@@ -336,6 +347,38 @@ void add_measure_axes_map_command(CLI::App& app, MeasureAxesMapArguments& argume
     command.callback([&arguments] { measure_axes_map(arguments); });
 }
 
+void add_hold_frequency_command(CLI::App& app, HoldFrequencyArguments& arguments) {
+    shaketune::StaticFrequencySettings& vibration = arguments.vibration;
+    arguments.klipper_socket = default_klipper_socket();
+    vibration.output_directory = default_results_directory() / "static_frequency";
+    CLI::App& command =
+        *app.add_subcommand("hold-frequency", "Shake at one frequency to find what rattles");
+    command.add_option("--socket", arguments.klipper_socket, "API socket of Klipper")
+        ->capture_default_str();
+    command.add_option("--axis", vibration.axis, "x, y, a or b")
+        ->check(CLI::IsMember({"x", "y", "a", "b"}))
+        ->capture_default_str();
+    command.add_option("--frequency", vibration.frequency_hz, "Frequency [Hz]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--duration", vibration.duration_seconds, "How long [s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command
+        .add_option("--accel-per-hz", vibration.acceleration_per_hertz, "Strength of the vibration")
+        ->check(CLI::PositiveNumber);
+    command.add_option("--z-height", vibration.height_mm, "Height of the nozzle [mm]")
+        ->check(CLI::PositiveNumber);
+    command.add_option("--travel-speed", vibration.travel_speed, "Speed to the start [mm/s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_flag("--graph", vibration.with_graph, "Record the vibration and save a graph");
+    command.add_option("--output-dir", vibration.output_directory, "Folder for the graph")
+        ->capture_default_str();
+    add_theme_option(command, vibration.theme);
+    command.callback([&arguments] { hold_frequency(arguments); });
+}
+
 void add_measure_shaper_command(CLI::App& app, MeasureShaperArguments& arguments) {
     shaketune::ShaperCalibrationSettings& calibration = arguments.calibration;
     arguments.klipper_socket = default_klipper_socket();
@@ -390,6 +433,7 @@ int main(int argc, char** argv) {
     MeasureBeltsArguments measure_belts_arguments;
     MeasureVibrationsArguments measure_vibrations_arguments;
     MeasureAxesMapArguments measure_axes_map_arguments;
+    HoldFrequencyArguments hold_frequency_arguments;
     shaketune::MacroServiceSettings service_settings;
     add_analyze_shaper_command(app, analyze_shaper_arguments);
     add_analyze_belts_command(app, analyze_belts_arguments);
@@ -398,6 +442,7 @@ int main(int argc, char** argv) {
     add_measure_belts_command(app, measure_belts_arguments);
     add_measure_vibrations_command(app, measure_vibrations_arguments);
     add_measure_axes_map_command(app, measure_axes_map_arguments);
+    add_hold_frequency_command(app, hold_frequency_arguments);
     add_serve_command(app, service_settings);
     try {
         app.parse(argc, argv);
