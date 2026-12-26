@@ -9,6 +9,7 @@ namespace shaketune {
 namespace {
 
 constexpr double kFrequencyTolerance = 1e-6;
+constexpr double kStaticCycleSeconds = 0.5;
 
 std::vector<AccelerationPhase> plan_pulses(const VibrationSweep& sweep) {
     std::vector<AccelerationPhase> phases;
@@ -64,21 +65,23 @@ std::vector<AccelerationPhase> plan_vibration_sweep(const VibrationSweep& sweep)
     return pulses;
 }
 
-std::vector<AccelerationPhase> plan_static_vibration(double frequency_hz, double duration_seconds,
-                                                     double acceleration_per_hertz) {
+StaticVibration plan_static_vibration(double frequency_hz, double duration_seconds,
+                                      double acceleration_per_hertz) {
     if (!(frequency_hz > 0.0 && duration_seconds > 0.0 && acceleration_per_hertz > 0.0)) {
         throw std::runtime_error("the vibration needs a positive frequency, duration and strength");
     }
+    const long periods_per_cycle = std::lround(std::ceil(kStaticCycleSeconds * frequency_hz));
+    const double cycle_seconds = static_cast<double>(periods_per_cycle) / frequency_hz;
     const double quarter_period = 0.25 / frequency_hz;
     const double acceleration = acceleration_per_hertz * frequency_hz;
-    const long periods = std::max(std::lround(duration_seconds * frequency_hz), 1L);
-    std::vector<AccelerationPhase> phases;
-    for (long period = 0; period < periods; ++period) {
+    StaticVibration vibration;
+    vibration.repeat_count = std::max(std::lround(duration_seconds / cycle_seconds), 1L);
+    for (long period = 0; period < periods_per_cycle; ++period) {
         for (const double direction : {1.0, -1.0, -1.0, 1.0}) {
-            phases.push_back({quarter_period, direction * acceleration, frequency_hz});
+            vibration.cycle.push_back({quarter_period, direction * acceleration, frequency_hz});
         }
     }
-    return phases;
+    return vibration;
 }
 
 }

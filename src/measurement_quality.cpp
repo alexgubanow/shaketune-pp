@@ -4,10 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <numeric>
 #include <stdexcept>
 #include <vector>
+
+#include "numeric.hpp"
 
 namespace shaketune {
 namespace {
@@ -16,14 +17,6 @@ constexpr double kNoiseLimitPerAccelerationPerHertz = 40.0;
 constexpr double kLostShareLimit = 0.005;
 constexpr double kShortestGapInSamples = 1.5;
 constexpr std::size_t kSensorBufferSamples = 32;
-
-double variance(const std::vector<double>& values) {
-    const double count = static_cast<double>(values.size());
-    const double mean = std::reduce(values.begin(), values.end()) / count;
-    return std::transform_reduce(values.begin(), values.end(), 0.0, std::plus<double>(),
-                                 [mean](double value) { return std::pow(value - mean, 2); }) /
-           count;
-}
 
 double median_interval(const std::vector<double>& time) {
     std::vector<double> intervals(time.size());

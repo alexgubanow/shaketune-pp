@@ -134,7 +134,7 @@ std::array<std::vector<SpeedVibrations>, 2> run_vibrations_test(
                 on_progress(fmt::format("Measuring at {:.0f} degrees, from {:.0f} mm/s",
                                         angles[motor], test.speed));
             }
-            const Track track = track_for(session.bed_center_xy(), angles[motor], test.distance_mm,
+            const Track track = track_for(printer.bed_center_xy, angles[motor], test.distance_mm,
                                           settings.height_mm);
             const AccelerometerRecording recording =
                 record_speed(session, samples, track, test, settings);

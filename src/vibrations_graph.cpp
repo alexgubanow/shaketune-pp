@@ -11,18 +11,14 @@
 #include <span>
 #include <vector>
 
+#include "graph_colors.hpp"
 #include "graph_file.hpp"
 
 namespace shaketune {
 namespace {
 
-constexpr std::uint32_t kPurple = 0x9B7FE6;
-constexpr std::uint32_t kOrange = 0xFF8C2E;
 constexpr std::uint32_t kBlue = 0x4FA3E0;
 constexpr std::uint32_t kPink = 0xE66FB4;
-constexpr std::uint32_t kBadRed = 0xEE5A6F;
-constexpr std::uint32_t kQuietGreen = 0x2CA02C;
-constexpr std::uint32_t kPeakLineCyan = 0x00E5FF;
 constexpr double kRoomAbovePeaks = 1.1;
 constexpr std::size_t kMostReadoutsOfAKind = 6;
 
@@ -52,7 +48,7 @@ void draw_energy_by_angle(cplotplot::PolarAxes& axes, const VibrationsReport& re
         const bool is_first = &range == &report.quiet_angles.front();
         axes.plot(part(angle, range), part(report.energy_by_angle, range),
                   {.label = is_first ? "Quiet angles" : "",
-                   .color = cplotplot::rgb(kQuietGreen),
+                   .color = cplotplot::rgb(kGreen),
                    .line_width_pt = 4.0});
     }
     axes.set_title("Energy by angle");
@@ -75,7 +71,7 @@ void mark_loud_speeds(cplotplot::Axes& axes, const VibrationsReport& report) {
     if (!speed.empty()) {
         axes.scatter(speed, energy,
                      {.label = "Speeds to avoid",
-                      .color = cplotplot::rgb(kBadRed),
+                      .color = cplotplot::rgb(kRed),
                       .marker = cplotplot::Marker::Cross,
                       .marker_size_pt = 7.0});
     }
@@ -86,9 +82,8 @@ void draw_energy_by_speed(cplotplot::Axes& axes, const VibrationsReport& report)
     const double highest = std::ranges::max(energy.most);
     for (const QuietRange& range : report.quiet_speeds) {
         const bool is_first = &range == &report.quiet_speeds.front();
-        axes.axvspan(
-            report.speed[range.first], report.speed[range.last],
-            {.label = is_first ? "Quiet speeds" : "", .color = cplotplot::rgb(kQuietGreen)});
+        axes.axvspan(report.speed[range.first], report.speed[range.last],
+                     {.label = is_first ? "Quiet speeds" : "", .color = cplotplot::rgb(kGreen)});
     }
     axes.plot(report.speed, energy.least,
               {.label = "Quietest angle", .color = cplotplot::rgb(kBlue)});
@@ -96,7 +91,7 @@ void draw_energy_by_speed(cplotplot::Axes& axes, const VibrationsReport& report)
               {.label = "Loudest angle", .color = cplotplot::rgb(kPurple)});
     axes.plot(report.speed, energy.loudest_main_direction,
               {.label = "Loudest of X, Y, diagonals",
-               .color = cplotplot::rgb(kBadRed),
+               .color = cplotplot::rgb(kRed),
                .line_width_pt = 1.8});
     mark_loud_speeds(axes, report);
     axes.set_title("Energy by speed");
@@ -112,7 +107,7 @@ void draw_heatmap(cplotplot::Axes& axes, const VibrationsReport& report) {
                     heatmap_colors());
     for (const LoudSpeed& loud : report.loud_speeds) {
         axes.axvline(report.speed[loud.index],
-                     {.color = cplotplot::rgb(kPeakLineCyan), .line_width_pt = 0.8});
+                     {.color = cplotplot::rgb(kCyan), .line_width_pt = 0.8});
     }
     axes.set_title("Energy by speed and direction");
     axes.set_xlabel("Speed (mm/s)");
@@ -155,7 +150,7 @@ void draw_motors(cplotplot::Axes& axes, const VibrationsReport& report) {
     axes.plot(motors.frequency_hz, motors.combined,
               {.label = "Combined", .color = cplotplot::rgb(kPurple), .line_width_pt = 1.8});
     axes.axvline(motors.resonance.frequency_hz,
-                 {.color = cplotplot::rgb(kBadRed),
+                 {.color = cplotplot::rgb(kRed),
                   .dash = cplotplot::Dash::dotted(),
                   .text = fmt::format("{:.0f} Hz", motors.resonance.frequency_hz)});
     axes.set_title("Frequency profile of the motors");

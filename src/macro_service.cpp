@@ -4,18 +4,16 @@
 #include <malloc.h>
 
 #include <algorithm>
-#include <cctype>
-#include <charconv>
 #include <chrono>
 #include <exception>
 #include <iostream>
-#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <thread>
+
+#include "macro_parameters.hpp"
 
 namespace shaketune {
 namespace {
@@ -28,33 +26,7 @@ constexpr std::string_view kStaticFrequencyMethod = "shaketune_excitate_axis_at_
 constexpr std::string_view kMessageMacro = "_SHAKETUNE_MESSAGE";
 constexpr std::chrono::seconds kReconnectDelay{2};
 
-std::optional<double> positive_number(const nlohmann::json& parameters, const std::string& name) {
-    const std::string text = parameters.value(name, "");
-    if (text.empty()) {
-        return std::nullopt;
-    }
-    double value = 0.0;
-    const std::from_chars_result result =
-        std::from_chars(text.data(), text.data() + text.size(), value);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || !(value > 0.0)) {
-        throw std::runtime_error(fmt::format("{} must be a positive number, not {}", name, text));
-    }
-    return value;
-}
-
-double number_or(const nlohmann::json& parameters, const std::string& name, double usual) {
-    return positive_number(parameters, name).value_or(usual);
-}
-
-std::string lower_case(std::string text) {
-    std::ranges::transform(text, text.begin(), [](unsigned char letter) {
-        return static_cast<char>(std::tolower(letter));
-    });
-    return text;
-}
-
-std::string axes_to_test(const nlohmann::json& parameters) {
-    const std::string axis = lower_case(parameters.value("AXIS", "all"));
+std::string axes_to_test(const std::string& axis) {
     if (axis == "all") {
         return "xy";
     }
@@ -64,13 +36,19 @@ std::string axes_to_test(const nlohmann::json& parameters) {
     throw std::runtime_error(fmt::format("AXIS must be x, y or all, not {}", axis));
 }
 
+std::string without_gcode_syntax(std::string text) {
+    std::ranges::replace(text, '"', '\'');
+    std::ranges::replace(text, ';', ',');
+    std::ranges::replace(text, '\\', '/');
+    return text;
+}
+
 void show_in_console(KlipperClient& klipper, std::string_view text) {
     std::istringstream lines{std::string(text)};
     std::string line;
     std::string script;
     while (std::getline(lines, line)) {
-        std::ranges::replace(line, '"', '\'');
-        script += fmt::format("{} TEXT=\"{}\"\n", kMessageMacro, line);
+        script += fmt::format("{} TEXT=\"{}\"\n", kMessageMacro, without_gcode_syntax(line));
     }
     klipper.run_gcode(script);
 }
@@ -79,12 +57,14 @@ void return_free_memory_to_system() {
     ::malloc_trim(0);
 }
 
-ResonanceTestSettings test_settings(const nlohmann::json& parameters) {
+ResonanceTestSettings test_settings(MacroParameters& parameters) {
     ResonanceTestSettings settings;
-    settings.start_frequency_hz = positive_number(parameters, "FREQ_START");
-    settings.end_frequency_hz = positive_number(parameters, "FREQ_END");
-    settings.hertz_per_second = positive_number(parameters, "HZ_PER_SEC");
-    settings.acceleration_per_hertz = positive_number(parameters, "ACCEL_PER_HZ");
+    settings.start_frequency_hz = parameters.positive_number("FREQ_START");
+    settings.end_frequency_hz = parameters.positive_number("FREQ_END");
+    settings.hertz_per_second = parameters.positive_number("HZ_PER_SEC");
+    settings.acceleration_per_hertz = parameters.positive_number("ACCEL_PER_HZ");
+    settings.height_mm = parameters.positive_number("Z_HEIGHT");
+    settings.travel_speed = parameters.positive_number("TRAVEL_SPEED");
     return settings;
 }
 
@@ -135,61 +115,72 @@ void run_macro(KlipperClient& klipper, const RemoteCall& call,
 
 ShaperCalibrationSettings shaper_settings_from_macro(const nlohmann::json& macro_parameters,
                                                      const MacroServiceSettings& service) {
+    MacroParameters parameters(macro_parameters);
     ShaperCalibrationSettings settings;
-    settings.axes = axes_to_test(macro_parameters);
+    settings.axes = axes_to_test(parameters.lower_case_text("AXIS", "all"));
     settings.output_directory = service.results_directory / "input_shaper";
     settings.theme = service.theme;
-    settings.square_corner_velocity = positive_number(macro_parameters, "SCV");
-    settings.max_smoothing = positive_number(macro_parameters, "MAX_SMOOTHING");
-    settings.test = test_settings(macro_parameters);
+    settings.square_corner_velocity = parameters.positive_number("SCV");
+    settings.max_smoothing = parameters.positive_number("MAX_SMOOTHING");
+    settings.test = test_settings(parameters);
+    parameters.require_no_unknown();
     return settings;
 }
 
 BeltsComparisonSettings belts_settings_from_macro(const nlohmann::json& macro_parameters,
                                                   const MacroServiceSettings& service) {
+    MacroParameters parameters(macro_parameters);
     BeltsComparisonSettings settings;
     settings.output_directory = service.results_directory / "belts";
     settings.theme = service.theme;
-    settings.test = test_settings(macro_parameters);
+    settings.test = test_settings(parameters);
+    parameters.require_no_unknown();
     return settings;
 }
 
 AxesMapCalibrationSettings axes_map_settings_from_macro(const nlohmann::json& macro_parameters) {
+    MacroParameters parameters(macro_parameters);
     AxesMapCalibrationSettings settings;
-    settings.height_mm = number_or(macro_parameters, "Z_HEIGHT", settings.height_mm);
-    settings.speed = number_or(macro_parameters, "SPEED", settings.speed);
-    settings.acceleration = number_or(macro_parameters, "ACCEL", settings.acceleration);
-    settings.travel_speed = number_or(macro_parameters, "TRAVEL_SPEED", settings.travel_speed);
+    settings.height_mm = parameters.positive_number_or("Z_HEIGHT", settings.height_mm);
+    settings.speed = parameters.positive_number_or("SPEED", settings.speed);
+    settings.acceleration = parameters.positive_number_or("ACCEL", settings.acceleration);
+    settings.travel_speed = parameters.positive_number_or("TRAVEL_SPEED", settings.travel_speed);
+    parameters.require_no_unknown();
     return settings;
 }
 
 VibrationsProfileSettings vibrations_settings_from_macro(const nlohmann::json& macro_parameters,
                                                          const MacroServiceSettings& service) {
+    MacroParameters parameters(macro_parameters);
     VibrationsProfileSettings settings;
     settings.output_directory = service.results_directory / "vibrations";
     settings.theme = service.theme;
     VibrationsTestSettings& test = settings.test;
-    test.size_mm = number_or(macro_parameters, "SIZE", test.size_mm);
-    test.height_mm = number_or(macro_parameters, "Z_HEIGHT", test.height_mm);
-    test.max_speed = number_or(macro_parameters, "MAX_SPEED", test.max_speed);
-    test.speed_increment = number_or(macro_parameters, "SPEED_INCREMENT", test.speed_increment);
-    test.acceleration = number_or(macro_parameters, "ACCEL", test.acceleration);
-    test.travel_speed = number_or(macro_parameters, "TRAVEL_SPEED", test.travel_speed);
+    test.size_mm = parameters.positive_number_or("SIZE", test.size_mm);
+    test.height_mm = parameters.positive_number_or("Z_HEIGHT", test.height_mm);
+    test.max_speed = parameters.positive_number_or("MAX_SPEED", test.max_speed);
+    test.speed_increment = parameters.positive_number_or("SPEED_INCREMENT", test.speed_increment);
+    test.acceleration = parameters.positive_number_or("ACCEL", test.acceleration);
+    test.travel_speed = parameters.positive_number_or("TRAVEL_SPEED", test.travel_speed);
+    parameters.require_no_unknown();
     return settings;
 }
 
 StaticFrequencySettings static_frequency_settings_from_macro(const nlohmann::json& macro_parameters,
                                                              const MacroServiceSettings& service) {
+    MacroParameters parameters(macro_parameters);
     StaticFrequencySettings settings;
-    settings.axis = lower_case(macro_parameters.value("AXIS", settings.axis));
-    settings.frequency_hz = number_or(macro_parameters, "FREQUENCY", settings.frequency_hz);
-    settings.duration_seconds = number_or(macro_parameters, "DURATION", settings.duration_seconds);
-    settings.acceleration_per_hertz = positive_number(macro_parameters, "ACCEL_PER_HZ");
-    settings.height_mm = positive_number(macro_parameters, "Z_HEIGHT");
-    settings.travel_speed = number_or(macro_parameters, "TRAVEL_SPEED", settings.travel_speed);
-    settings.with_graph = macro_parameters.value("CREATE_GRAPH", "0") == "1";
+    settings.axis = parameters.lower_case_text("AXIS", settings.axis);
+    settings.frequency_hz = parameters.positive_number_or("FREQUENCY", settings.frequency_hz);
+    settings.duration_seconds =
+        parameters.positive_number_or("DURATION", settings.duration_seconds);
+    settings.acceleration_per_hertz = parameters.positive_number("ACCEL_PER_HZ");
+    settings.height_mm = parameters.positive_number("Z_HEIGHT");
+    settings.travel_speed = parameters.positive_number_or("TRAVEL_SPEED", settings.travel_speed);
+    settings.with_graph = parameters.flag("CREATE_GRAPH");
     settings.output_directory = service.results_directory / "static_frequency";
     settings.theme = service.theme;
+    parameters.require_no_unknown();
     return settings;
 }
 
@@ -206,13 +197,18 @@ void serve_macros_until_disconnected(KlipperClient& klipper, const MacroServiceS
 }
 
 void serve_macros_forever(const MacroServiceSettings& settings) {
+    std::string last_error;
     while (true) {
         try {
             KlipperClient klipper(settings.klipper_socket);
             std::cout << "connected to Klipper" << std::endl;
+            last_error.clear();
             serve_macros_until_disconnected(klipper, settings);
         } catch (const std::exception& error) {
-            std::cerr << error.what() << std::endl;
+            if (error.what() != last_error) {
+                last_error = error.what();
+                std::cerr << last_error << std::endl;
+            }
         }
         std::this_thread::sleep_for(kReconnectDelay);
     }

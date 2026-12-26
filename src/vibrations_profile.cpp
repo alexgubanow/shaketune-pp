@@ -4,6 +4,7 @@
 
 #include <string>
 
+#include "printer_state.hpp"
 #include "timestamp.hpp"
 #include "vibrations_graph.hpp"
 #include "vibrations_report.hpp"

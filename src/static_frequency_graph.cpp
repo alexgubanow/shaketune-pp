@@ -2,15 +2,14 @@
 
 #include <algorithm>
 #include <cplotplot/cplotplot.hpp>
-#include <cstdint>
 #include <vector>
 
+#include "graph_colors.hpp"
 #include "graph_file.hpp"
 
 namespace shaketune {
 namespace {
 
-constexpr std::uint32_t kOrange = 0xFF8C2E;
 constexpr double kRoomAbovePeaks = 1.1;
 
 }

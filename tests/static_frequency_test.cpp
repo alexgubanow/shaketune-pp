@@ -9,15 +9,15 @@
 #include "static_frequency_report.hpp"
 #include "vibration_sweep.hpp"
 
-TEST_CASE("a held frequency ends where it started") {
-    const std::vector<shaketune::AccelerationPhase> phases =
-        shaketune::plan_static_vibration(40.0, 2.0, 60.0);
-    CHECK(phases.size() == 320);
+TEST_CASE("a held frequency ends where it started, however often it is repeated") {
+    const shaketune::StaticVibration vibration = shaketune::plan_static_vibration(40.0, 2.0, 60.0);
+    CHECK(vibration.cycle.size() == 80);
+    CHECK(vibration.repeat_count == 4);
     double seconds = 0.0;
     double speed = 0.0;
     double position = 0.0;
     double fastest = 0.0;
-    for (const shaketune::AccelerationPhase& phase : phases) {
+    for (const shaketune::AccelerationPhase& phase : vibration.cycle) {
         CHECK(std::abs(phase.acceleration) == doctest::Approx(2400.0));
         position += speed * phase.duration_seconds +
                     phase.acceleration * std::pow(phase.duration_seconds, 2) / 2.0;
@@ -25,10 +25,11 @@ TEST_CASE("a held frequency ends where it started") {
         seconds += phase.duration_seconds;
         fastest = std::max(fastest, std::abs(speed));
     }
-    CHECK(seconds == doctest::Approx(2.0));
+    CHECK(seconds * 4.0 == doctest::Approx(2.0));
     CHECK(position == doctest::Approx(0.0));
     CHECK(speed == doctest::Approx(0.0));
     CHECK(fastest == doctest::Approx(15.0));
+    CHECK(shaketune::plan_static_vibration(100.0, 36000.0, 60.0).cycle.size() == 200);
     CHECK_THROWS_AS(shaketune::plan_static_vibration(0.0, 2.0, 60.0), std::runtime_error);
 }
 

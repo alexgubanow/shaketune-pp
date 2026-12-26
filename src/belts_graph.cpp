@@ -5,18 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cplotplot/cplotplot.hpp>
-#include <cstdint>
 #include <vector>
 
+#include "graph_colors.hpp"
 #include "graph_file.hpp"
 
 namespace shaketune {
 namespace {
 
-constexpr std::uint32_t kBeltAOrange = 0xFF8C2E;
-constexpr std::uint32_t kBeltBPurple = 0x9B7FE6;
-constexpr std::uint32_t kUnpairedRed = 0xEE5A6F;
-constexpr std::uint32_t kGoodZoneGreen = 0x2CA02C;
 constexpr double kRoomAbovePeaks = 1.1;
 
 double highest_density(const BeltsReport& report) {
@@ -30,12 +26,10 @@ struct Points {
 };
 
 void draw_profiles(cplotplot::Axes& axes, const BeltsReport& report) {
-    axes.plot(
-        report.frequency_hz, report.belts[0].density,
-        {.label = "Belt A (1, -1)", .color = cplotplot::rgb(kBeltAOrange), .line_width_pt = 1.8});
-    axes.plot(
-        report.frequency_hz, report.belts[1].density,
-        {.label = "Belt B (1, 1)", .color = cplotplot::rgb(kBeltBPurple), .line_width_pt = 1.8});
+    axes.plot(report.frequency_hz, report.belts[0].density,
+              {.label = "Belt A (1, -1)", .color = cplotplot::rgb(kOrange), .line_width_pt = 1.8});
+    axes.plot(report.frequency_hz, report.belts[1].density,
+              {.label = "Belt B (1, 1)", .color = cplotplot::rgb(kPurple), .line_width_pt = 1.8});
     Points paired;
     for (const PairedPeaks& pair : report.paired_peaks) {
         Points link;
@@ -57,14 +51,14 @@ void draw_profiles(cplotplot::Axes& axes, const BeltsReport& report) {
     if (!paired.x.empty()) {
         axes.scatter(paired.x, paired.y,
                      {.label = "Paired peaks",
-                      .color = cplotplot::rgb(kGoodZoneGreen),
+                      .color = cplotplot::rgb(kGreen),
                       .marker = cplotplot::Marker::Cross,
                       .marker_size_pt = 7.0});
     }
     if (!unpaired.x.empty()) {
         axes.scatter(unpaired.x, unpaired.y,
                      {.label = "Peaks of one belt only",
-                      .color = cplotplot::rgb(kUnpairedRed),
+                      .color = cplotplot::rgb(kRed),
                       .marker = cplotplot::Marker::Cross,
                       .marker_size_pt = 7.0});
     }
@@ -89,18 +83,16 @@ void draw_belt_against_belt(cplotplot::Axes& axes, const BeltsReport& report) {
         zone.y.push_back(value + kZoneWidthShare * highest *
                                      std::exp(-value / (kZoneDecayShare * highest)));
     }
-    const cplotplot::PlotOptions zone_edge{.color = cplotplot::rgb(kGoodZoneGreen),
-                                           .line_width_pt = 1.2,
-                                           .dash = cplotplot::Dash::dashed()};
+    const cplotplot::PlotOptions zone_edge{
+        .color = cplotplot::rgb(kGreen), .line_width_pt = 1.2, .dash = cplotplot::Dash::dashed()};
     cplotplot::PlotOptions labelled_zone_edge = zone_edge;
     labelled_zone_edge.label = "Good zone";
     axes.plot(zone.x, zone.y, labelled_zone_edge);
     axes.plot(zone.y, zone.x, zone_edge);
-    axes.plot(
-        std::vector<double>{0.0, limit}, std::vector<double>{0.0, limit},
-        {.label = "Equal belts", .color = cplotplot::rgb(kGoodZoneGreen), .line_width_pt = 1.0});
+    axes.plot(std::vector<double>{0.0, limit}, std::vector<double>{0.0, limit},
+              {.label = "Equal belts", .color = cplotplot::rgb(kGreen), .line_width_pt = 1.0});
     axes.plot(report.belts[0].density, report.belts[1].density,
-              {.label = "Measured", .color = cplotplot::rgb(kUnpairedRed), .line_width_pt = 1.4});
+              {.label = "Measured", .color = cplotplot::rgb(kRed), .line_width_pt = 1.4});
     axes.set_title("Belt B against belt A");
     axes.set_xlabel("Belt A");
     axes.set_ylabel("Belt B");

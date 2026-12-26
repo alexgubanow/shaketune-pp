@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(shaketune LANGUAGES CXX)
+project(shaketune VERSION 0.4.1 LANGUAGES CXX)
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 11)
   message(FATAL_ERROR "g++ 11 or later is needed (Debian 12 has 12); on older systems use the prebuilt binary")
@@ -30,12 +30,15 @@ add_library(shaketune_core STATIC
   src/gcode_motion.cpp
   src/graph_file.cpp
   src/input_shaping.cpp
+  src/json_file.cpp
   src/klipper_client.cpp
+  src/macro_parameters.cpp
   src/macro_service.cpp
   src/measurement_quality.cpp
   src/motion_session.cpp
   src/numeric.cpp
   src/peaks.cpp
+  src/printer_state.cpp
   src/recording.cpp
   src/resonance_test.cpp
   src/shaper.cpp
@@ -43,6 +46,7 @@ add_library(shaketune_core STATIC
   src/shaper_graph.cpp
   src/shaper_report.cpp
   src/spectrum.cpp
+  src/text.cpp
   src/timestamp.cpp
   src/static_frequency_graph.cpp
   src/static_frequency_report.cpp
@@ -61,7 +65,17 @@ target_link_libraries(shaketune_core
 target_compile_options(shaketune_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow
   -ffp-contract=off)
 
-add_executable(shaketune src/main.cpp)
+set(licences ${PROJECT_BINARY_DIR}/licences.txt)
+include(cmake/CollectLicences.cmake)
+collect_licences(${licences})
+set(licences_source ${PROJECT_BINARY_DIR}/licences.cpp)
+add_custom_command(OUTPUT ${licences_source}
+  COMMAND ${CMAKE_COMMAND} -DINPUT=${licences} -DOUTPUT=${licences_source} -DNAMESPACE=shaketune
+    -DSYMBOL=kLicences -P ${PROJECT_SOURCE_DIR}/third_party/cplotplot/cmake/EmbedFile.cmake
+  DEPENDS ${licences} VERBATIM)
+
+add_executable(shaketune src/main.cpp src/licences.cpp ${licences_source})
+target_compile_definitions(shaketune PRIVATE SHAKETUNE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(shaketune PRIVATE shaketune_core)
 target_compile_options(shaketune PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 if(SHAKETUNE_STATIC)
@@ -70,13 +84,27 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(core_test tests/shaper_test.cpp tests/klipper_test.cpp tests/motion_test.cpp tests/belts_test.cpp tests/vibrations_test.cpp tests/axes_map_test.cpp tests/static_frequency_test.cpp)
+  add_executable(core_test
+    tests/axes_map_test.cpp
+    tests/belts_test.cpp
+    tests/complete_test.cpp
+    tests/klipper_test.cpp
+    tests/macro_test.cpp
+    tests/motion_test.cpp
+    tests/shaper_test.cpp
+    tests/simulated_printer.cpp
+    tests/static_frequency_test.cpp
+    tests/vibrations_test.cpp)
   target_include_directories(core_test SYSTEM PRIVATE third_party/doctest)
   target_link_libraries(core_test PRIVATE shaketune_core)
   if(SHAKETUNE_STATIC)
     target_link_options(core_test PRIVATE -static)
   endif()
   add_test(NAME core COMMAND core_test)
+  add_test(NAME version COMMAND shaketune --version)
+  set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "^${PROJECT_VERSION}\n$")
+  add_test(NAME licences COMMAND shaketune licences)
+  set_tests_properties(licences PROPERTIES PASS_REGULAR_EXPRESSION "pocketfft.*GNU GENERAL PUBLIC LICENSE")
   find_program(CLANG_FORMAT clang-format)
   add_test(NAME coding_rules COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
     -DCLANG_FORMAT=$<$<BOOL:${CLANG_FORMAT}>:${CLANG_FORMAT}> -P ${PROJECT_SOURCE_DIR}/cmake/CodingRules.cmake)

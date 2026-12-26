@@ -6,13 +6,12 @@
 #include <array>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 #include "accelerometer.hpp"
 #include "axes_map.hpp"
 #include "input_shaping.hpp"
 #include "motion_session.hpp"
-#include "resonance_test.hpp"
+#include "printer_state.hpp"
 
 namespace shaketune {
 namespace {
@@ -20,17 +19,6 @@ namespace {
 constexpr double kMoveLengthMm = 30.0;
 constexpr double kStandstillSeconds = 0.5;
 constexpr double kNoticeableTiltDeg = 10.0;
-
-AxesMap query_configured_map(KlipperClient& klipper, const std::string& accelerometer) {
-    const nlohmann::json response =
-        klipper.request("objects/query", {{"objects", {{"configfile", {"settings"}}}}});
-    const nlohmann::json& section =
-        response.at("status").at("configfile").at("settings").at(accelerometer);
-    if (!section.contains("axes_map")) {
-        return {};
-    }
-    return parse_axes_map(section.at("axes_map").get<std::vector<std::string>>());
-}
 
 std::string describe(const AxesMapReport& report, const AxesMap& configured,
                      const std::string& accelerometer) {
@@ -70,14 +58,14 @@ void calibrate_axes_map(KlipperClient& klipper, const AxesMapCalibrationSettings
     if (move.speed * move.speed / move.acceleration > move.length_mm) {
         throw std::runtime_error("SPEED is too high for ACCEL: lower SPEED or increase ACCEL");
     }
-    const AxesMap configured = query_configured_map(klipper, accelerometer);
+    const AxesMap& configured = printer.tester.axes_map_x;
 
     const AxesMapReport report = [&] {
         MotionSession session(klipper, printer.has_input_shaper ? query_input_shaping(klipper)
                                                                 : InputShapingCommands{});
         session.limit_motion(std::max(settings.speed, settings.travel_speed) + 1.0,
                              settings.acceleration);
-        const std::array<double, 3> center{session.bed_center_xy()[0], session.bed_center_xy()[1],
+        const std::array<double, 3> center{printer.bed_center_xy[0], printer.bed_center_xy[1],
                                            settings.height_mm};
         session.move_to(center, settings.travel_speed);
         AccelerometerStream samples(session.klipper(), accelerometer);

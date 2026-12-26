@@ -1,4 +1,4 @@
-file(GLOB sources ${ROOT}/src/*.cpp ${ROOT}/src/*.hpp ${ROOT}/tests/*.cpp)
+file(GLOB sources ${ROOT}/src/*.cpp ${ROOT}/src/*.hpp ${ROOT}/tests/*.cpp ${ROOT}/tests/*.hpp)
 
 set(banned_c_library "(fopen|fread|fwrite|popen|printf|fputs|[^a-z]puts|scanf|fmt::print|pthread|<cstdio>|<stdio.h>)")
 set(banned_comments "^([^\"]|\"[^\"]*\")*(//|/\\*)")

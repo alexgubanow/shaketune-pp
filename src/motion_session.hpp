@@ -21,7 +21,6 @@ public:
 
     KlipperClient& klipper();
     double usual_max_acceleration() const;
-    std::array<double, 2> bed_center_xy() const;
 
     void limit_motion(double speed, double acceleration);
     void move_to(const std::array<double, 3>& position_xyz, double speed);
@@ -38,7 +37,7 @@ private:
         double print_time = 0.0;
         int stall_count = 0;
         std::array<double, 3> gcode_offset_xyz{};
-        std::array<double, 2> bed_center_xy{};
+        std::array<double, 3> position_xyz{};
     };
 
     State query_state();

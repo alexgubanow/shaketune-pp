@@ -2,9 +2,8 @@
 
 #include <fmt/format.h>
 
+#include <array>
 #include <cmath>
-#include <stdexcept>
-#include <vector>
 
 #include "accelerometer.hpp"
 #include "gcode_motion.hpp"
@@ -43,68 +42,13 @@ void send_in_chunks(KlipperClient& klipper, const GcodeMotion& motion,
     }
 }
 
-ResonanceTesterConfig read_tester_config(const nlohmann::json& settings) {
-    if (!settings.contains("resonance_tester")) {
-        throw std::runtime_error("printer.cfg has no [resonance_tester] section");
-    }
-    const nlohmann::json& tester = settings.at("resonance_tester");
-    const std::string shared_accelerometer = tester.value("accel_chip", "");
-    return {
-        .sweep = {.start_frequency_hz = tester.at("min_freq").get<double>(),
-                  .end_frequency_hz = tester.at("max_freq").get<double>(),
-                  .acceleration_per_hertz = tester.at("accel_per_hz").get<double>(),
-                  .sweeping_acceleration = tester.value("sweeping_accel", 0.0),
-                  .sweeping_period_seconds = tester.value("sweeping_period", 0.0)},
-        .position_xyz = tester.at("probe_points").at(0).get<std::array<double, 3>>(),
-        .travel_speed = tester.at("move_speed").get<double>(),
-        .accelerometer_x = tester.value("accel_chip_x", shared_accelerometer),
-        .accelerometer_y = tester.value("accel_chip_y", shared_accelerometer),
-    };
-}
-
-}
-
-void require_printer_ready(KlipperClient& klipper) {
-    const nlohmann::json info =
-        klipper.request("info", {{"client_info", {{"program", "shaketune"}}}});
-    if (info.at("state") != "ready") {
-        throw std::runtime_error(fmt::format("the printer is not ready: {}",
-                                             info.at("state_message").get<std::string>()));
-    }
-}
-
-PrinterState query_printer(KlipperClient& klipper) {
-    const nlohmann::json response =
-        klipper.request("objects/query", {{"objects",
-                                           {{"toolhead", {"homed_axes", "square_corner_velocity"}},
-                                            {"print_stats", nullptr},
-                                            {"configfile", {"settings"}}}}});
-    const nlohmann::json& status = response.at("status");
-    const nlohmann::json& toolhead = status.at("toolhead");
-    const nlohmann::json& settings = status.at("configfile").at("settings");
-    const std::string print_state =
-        status.value("print_stats", nlohmann::json::object()).value("state", "standby");
-    return {.kinematics = settings.at("printer").at("kinematics").get<std::string>(),
-            .homed_axes = toolhead.at("homed_axes").get<std::string>(),
-            .square_corner_velocity = toolhead.at("square_corner_velocity").get<double>(),
-            .has_unfinished_print = print_state == "printing" || print_state == "paused",
-            .has_input_shaper = settings.contains("input_shaper"),
-            .tester = read_tester_config(settings)};
-}
-
-void require_ready_for_test(const PrinterState& printer) {
-    if (printer.has_unfinished_print) {
-        throw std::runtime_error("a print is running or paused");
-    }
-    if (printer.homed_axes != "xyz") {
-        throw std::runtime_error("home the printer first");
-    }
 }
 
 AccelerometerRecording run_resonance_test(
     const KlipperClient& klipper, const PrinterState& printer, const ResonanceTestTarget& target,
     const ResonanceTestSettings& settings,
     const std::function<void(std::string_view)>& on_progress) {
+    const std::array<double, 3> position = test_position(printer, settings.height_mm);
     const InputShapingCommands shaping =
         printer.has_input_shaper ? query_input_shaping(klipper) : InputShapingCommands{};
     MotionSession session(klipper, shaping);
@@ -112,7 +56,7 @@ AccelerometerRecording run_resonance_test(
     const GcodeMotion motion = translate_to_gcode(plan_vibration_sweep(sweep), target.direction_xyz,
                                                   session.usual_max_acceleration());
 
-    session.move_to(printer.tester.position_xyz, printer.tester.travel_speed);
+    session.move_to(position, settings.travel_speed.value_or(printer.tester.travel_speed));
     session.limit_motion(motion.max_speed + 1.0, motion.max_acceleration + 1.0);
     session.klipper().run_gcode("G91\nG4 P500\nM400");
     AccelerometerStream samples(session.klipper(), target.accelerometer);

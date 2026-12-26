@@ -2,6 +2,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <exception>
 #include <iostream>
 #include <stdexcept>
@@ -12,6 +13,7 @@ namespace shaketune {
 namespace {
 
 constexpr std::string_view kGcodeStateName = "SHAKETUNE";
+constexpr double kLowestNozzleHeightMm = 1.0;
 constexpr double kLongestStartDelaySeconds = 1.0;
 constexpr double kDurationToleranceSeconds = 0.02;
 
@@ -55,10 +57,6 @@ double MotionSession::usual_max_acceleration() const {
     return usual_.max_acceleration;
 }
 
-std::array<double, 2> MotionSession::bed_center_xy() const {
-    return usual_.bed_center_xy;
-}
-
 void MotionSession::limit_motion(double speed, double acceleration) {
     klipper_.run_gcode(velocity_limit_command(speed, acceleration, 0.0));
 }
@@ -72,7 +70,17 @@ std::string MotionSession::move_command(const std::array<double, 3>& position_xy
 }
 
 void MotionSession::move_to(const std::array<double, 3>& position_xyz, double speed) {
-    klipper_.run_gcode(move_command(position_xyz, speed) + "M400");
+    if (position_xyz[2] < kLowestNozzleHeightMm) {
+        throw std::runtime_error(fmt::format(
+            "the test would move the nozzle to Z {:.2f}, it has to stay {:.0f} mm above "
+            "the bed: check Z_HEIGHT and the probe_points of [resonance_tester]",
+            position_xyz[2], kLowestNozzleHeightMm));
+    }
+    const std::array<double, 3> start = query_state().position_xyz;
+    const double travel_height = std::max(start[2], position_xyz[2]);
+    klipper_.run_gcode(move_command({start[0], start[1], travel_height}, speed) +
+                       move_command({position_xyz[0], position_xyz[1], travel_height}, speed) +
+                       move_command(position_xyz, speed) + "M400");
 }
 
 AccelerometerRecording MotionSession::record_standstill(AccelerometerStream& samples,
@@ -113,13 +121,9 @@ MotionSession::State MotionSession::query_state() {
                 .print_time = toolhead.at("print_time").get<double>(),
                 .stall_count = toolhead.at("stalls").get<int>()};
     for (std::size_t axis = 0; axis < state.gcode_offset_xyz.size(); ++axis) {
+        state.position_xyz[axis] = gcode_move.at("position").at(axis).get<double>();
         state.gcode_offset_xyz[axis] = gcode_move.at("position").at(axis).get<double>() -
                                        gcode_move.at("gcode_position").at(axis).get<double>();
-    }
-    for (std::size_t axis = 0; axis < state.bed_center_xy.size(); ++axis) {
-        state.bed_center_xy[axis] = (toolhead.at("axis_minimum").at(axis).get<double>() +
-                                     toolhead.at("axis_maximum").at(axis).get<double>()) /
-                                    2.0;
     }
     return state;
 }

@@ -4,12 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <stdexcept>
 
+#include "json_file.hpp"
 #include "numeric.hpp"
 #include "peaks.hpp"
 
@@ -182,12 +181,7 @@ void save_json(const std::filesystem::path& file, const BeltsReport& report) {
     for (const PairedPeaks& pair : report.paired_peaks) {
         json["pairs"].push_back(pair.index_by_belt);
     }
-    std::ofstream output(file, std::ios::binary);
-    output << json << '\n';
-    output.close();
-    if (!output) {
-        throw std::runtime_error(fmt::format("cannot write {}", file.string()));
-    }
+    write_json_file(file, json);
 }
 
 }

@@ -2,21 +2,12 @@
 
 #include <fmt/format.h>
 
+#include <string>
+
 #include "recording.hpp"
 #include "timestamp.hpp"
 
 namespace shaketune {
-namespace {
-
-ResonanceTestTarget target_for_axis(char axis, const ResonanceTesterConfig& tester) {
-    if (axis == 'x') {
-        return {.direction_xyz = {1.0, 0.0, 0.0}, .accelerometer = tester.accelerometer_x};
-    }
-    return {.direction_xyz = {0.0, 1.0, 0.0}, .accelerometer = tester.accelerometer_y};
-}
-
-}
-
 void calibrate_shapers(KlipperClient& klipper, const ShaperCalibrationSettings& settings,
                        const std::function<void(std::string_view)>& on_test_progress,
                        const std::function<void(std::string_view)>& on_result) {
@@ -27,9 +18,9 @@ void calibrate_shapers(KlipperClient& klipper, const ShaperCalibrationSettings& 
         require_ready_for_test(printer);
         const std::string timestamp = local_timestamp();
         const std::string result_name = fmt::format("inputshaper_{}_axis_{}", timestamp, axis);
-        const AccelerometerRecording recording =
-            run_resonance_test(klipper, printer, target_for_axis(axis, printer.tester),
-                               settings.test, on_test_progress);
+        const AccelerometerRecording recording = run_resonance_test(
+            klipper, printer, target_for_axis(std::string(1, axis), printer.tester), settings.test,
+            on_test_progress);
         if (settings.keep_recordings) {
             save_klipper_csv(settings.output_directory / (result_name + ".csv"), recording);
         }

@@ -14,6 +14,7 @@
 #include "belts_graph.hpp"
 #include "belts_report.hpp"
 #include "klipper_client.hpp"
+#include "licences.hpp"
 #include "macro_service.hpp"
 #include "recording.hpp"
 #include "shaper_calibration.hpp"
@@ -184,6 +185,14 @@ void add_test_options(CLI::App& command, shaketune::ResonanceTestSettings& test)
     command.add_option("--hz-per-sec", test.hertz_per_second, "Speed of the sweep, default: 8")
         ->check(CLI::PositiveNumber);
     command.add_option("--accel-per-hz", test.acceleration_per_hertz, "Strength of the test")
+        ->check(CLI::PositiveNumber);
+    command
+        .add_option("--z-height", test.height_mm,
+                    "Height of the nozzle [mm], default: probe_points")
+        ->check(CLI::PositiveNumber);
+    command
+        .add_option("--travel-speed", test.travel_speed,
+                    "Speed to the start [mm/s], default: the printer's")
         ->check(CLI::PositiveNumber);
     command
         .add_option("--sweeping-period", test.sweeping_period_seconds,
@@ -425,6 +434,7 @@ void add_serve_command(CLI::App& app, shaketune::MacroServiceSettings& settings)
 
 int main(int argc, char** argv) {
     CLI::App app{"Shake&Tune++: input shaper, belt and vibration tests for Klipper"};
+    app.set_version_flag("--version", SHAKETUNE_VERSION);
     app.require_subcommand(1);
     AnalyzeShaperArguments analyze_shaper_arguments;
     AnalyzeBeltsArguments analyze_belts_arguments;
@@ -444,6 +454,8 @@ int main(int argc, char** argv) {
     add_measure_axes_map_command(app, measure_axes_map_arguments);
     add_hold_frequency_command(app, hold_frequency_arguments);
     add_serve_command(app, service_settings);
+    app.add_subcommand("licences", "Show the licences of this program and its libraries")
+        ->callback([] { shaketune::write_licences(std::cout); });
     try {
         app.parse(argc, argv);
         return EXIT_SUCCESS;

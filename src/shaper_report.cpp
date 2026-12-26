@@ -3,11 +3,11 @@
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <stdexcept>
 #include <utility>
+
+#include "json_file.hpp"
 
 namespace shaketune {
 namespace {
@@ -127,12 +127,7 @@ std::string describe(const ShaperReport& report) {
 }
 
 void save_json(const std::filesystem::path& file, const ShaperReport& report) {
-    std::ofstream output(file, std::ios::binary);
-    output << to_json(report) << '\n';
-    output.close();
-    if (!output) {
-        throw std::runtime_error(fmt::format("cannot write {}", file.string()));
-    }
+    write_json_file(file, to_json(report));
 }
 
 }

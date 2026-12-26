@@ -3,7 +3,6 @@
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cplotplot/cplotplot.hpp>
 #include <cstdint>
 #include <iterator>
@@ -11,25 +10,17 @@
 #include <utility>
 #include <vector>
 
+#include "graph_colors.hpp"
 #include "graph_file.hpp"
+#include "text.hpp"
 
 namespace shaketune {
 namespace {
 
-constexpr std::uint32_t kRelaxedZoneGreen = 0x2CA02C;
 constexpr std::uint32_t kWarningZoneOrange = 0xFF9F1C;
-constexpr std::uint32_t kPeakLineCyan = 0x00E5FF;
 constexpr double kRelaxedZoneShareOfMaximum = 0.05;
 constexpr double kWarningZoneShareOfMaximum = 0.12;
 constexpr double kDarkestSpectrogramShare = 0.05;
-
-std::string upper_case(std::string_view text) {
-    std::string result;
-    std::ranges::transform(text, std::back_inserter(result), [](unsigned char letter) {
-        return static_cast<char>(std::toupper(letter));
-    });
-    return result;
-}
 
 double value_at_share_of_sorted(std::vector<double> values, double share) {
     const std::ptrdiff_t position =
@@ -57,7 +48,7 @@ void draw_frequency_profile(cplotplot::Axes& axes, const ShaperReport& report) {
         peak_densities.push_back(spectrum.density_sum[index]);
     }
 
-    axes.axhspan(0.0, relaxed_limit, {.color = cplotplot::rgb(kRelaxedZoneGreen), .opacity = 0.18});
+    axes.axhspan(0.0, relaxed_limit, {.color = cplotplot::rgb(kGreen), .opacity = 0.18});
     axes.axhspan(relaxed_limit, warning_limit,
                  {.color = cplotplot::rgb(kWarningZoneOrange), .opacity = 0.18});
     axes.plot(spectrum.frequency_hz, spectrum.density_xyz[0], {.label = "X", .line_width_pt = 1.0});
@@ -107,7 +98,7 @@ void draw_spectrogram(cplotplot::Axes& axes, const ShaperReport& report) {
                      .scale = {.vmin = darkest, .scaling = cplotplot::Scaling::Log}});
     for (const std::size_t index : report.peak_indices) {
         const double frequency = spectrum.frequency_hz[index];
-        axes.axvline(frequency, {.color = cplotplot::rgb(kPeakLineCyan),
+        axes.axvline(frequency, {.color = cplotplot::rgb(kCyan),
                                  .line_width_pt = 0.8,
                                  .dash = cplotplot::Dash::dotted(),
                                  .text = fmt::format("{:.1f} Hz", frequency)});

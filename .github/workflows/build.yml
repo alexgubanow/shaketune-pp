@@ -9,6 +9,15 @@ permissions:
   contents: read
 
 jobs:
+  memory-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang-format-18
+      - run: cmake --preset debug -DCLANG_FORMAT=/usr/bin/clang-format-18
+      - run: cmake --build --preset debug
+      - run: ctest --preset debug
+
   build:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -17,15 +26,19 @@ jobs:
       - run: cmake --preset release -DSHAKETUNE_STATIC=ON -DCLANG_FORMAT=/usr/bin/clang-format-18
       - run: cmake --build --preset release
       - run: ctest --preset release
+      - name: The tag is the version of the program
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(build/release/shaketune --version)" = "$GITHUB_REF_NAME"
+      - run: build/release/shaketune licences > shaketune-licences.txt
       - run: strip build/release/shaketune -o shaketune-aarch64 && sha256sum shaketune-aarch64 > shaketune-aarch64.sha256
       - uses: actions/upload-artifact@v7
         with:
           name: shaketune-aarch64
-          path: shaketune-aarch64*
+          path: shaketune-*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, memory-check]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -36,7 +49,7 @@ jobs:
       - run: |
           gh release view "$TAG" || gh release create "$TAG" --generate-notes
           gh release edit "$TAG" --prerelease=${{ startsWith(github.ref_name, 'v0.') }}
-          gh release upload "$TAG" shaketune-aarch64* --clobber
+          gh release upload "$TAG" shaketune-* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

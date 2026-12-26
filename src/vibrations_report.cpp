@@ -4,15 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <functional>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <span>
 #include <stdexcept>
 #include <utility>
 
+#include "json_file.hpp"
 #include "numeric.hpp"
 
 namespace shaketune {
@@ -417,12 +416,7 @@ void save_json(const std::filesystem::path& file, const VibrationsReport& report
     if (report.motors.resonance.damping_ratio) {
         json["motor_damping"] = *report.motors.resonance.damping_ratio;
     }
-    std::ofstream output(file, std::ios::binary);
-    output << json << '\n';
-    output.close();
-    if (!output) {
-        throw std::runtime_error(fmt::format("cannot write {}", file.string()));
-    }
+    write_json_file(file, json);
 }
 
 }
