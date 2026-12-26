@@ -22,6 +22,7 @@ namespace {
 
 constexpr std::string_view kShaperMethod = "shaketune_axes_shaper_calibration";
 constexpr std::string_view kBeltsMethod = "shaketune_compare_belts";
+constexpr std::string_view kAxesMapMethod = "shaketune_axes_map_calibration";
 constexpr std::string_view kVibrationsMethod = "shaketune_create_vibrations_profile";
 constexpr std::string_view kMessageMacro = "_SHAKETUNE_MESSAGE";
 constexpr std::chrono::seconds kReconnectDelay{2};
@@ -38,6 +39,10 @@ std::optional<double> positive_number(const nlohmann::json& parameters, const st
         throw std::runtime_error(fmt::format("{} must be a positive number, not {}", name, text));
     }
     return value;
+}
+
+double number_or(const nlohmann::json& parameters, const std::string& name, double usual) {
+    return positive_number(parameters, name).value_or(usual);
 }
 
 std::string axes_to_test(const nlohmann::json& parameters) {
@@ -92,6 +97,9 @@ void run_macro(KlipperClient& klipper, const RemoteCall& call,
                 belts_settings_from_macro(parameters, settings);
             show_in_console(klipper, "Shake&Tune++: comparing the belts");
             compare_printer_belts(klipper, comparison, ignore_progress, show);
+        } else if (call.method == kAxesMapMethod) {
+            show_in_console(klipper, "Shake&Tune++: finding the axes map of the accelerometer");
+            calibrate_axes_map(klipper, axes_map_settings_from_macro(parameters), show);
         } else if (call.method == kVibrationsMethod) {
             const VibrationsProfileSettings profile =
                 vibrations_settings_from_macro(parameters, settings);
@@ -133,21 +141,27 @@ BeltsComparisonSettings belts_settings_from_macro(const nlohmann::json& macro_pa
     return settings;
 }
 
+AxesMapCalibrationSettings axes_map_settings_from_macro(const nlohmann::json& macro_parameters) {
+    AxesMapCalibrationSettings settings;
+    settings.height_mm = number_or(macro_parameters, "Z_HEIGHT", settings.height_mm);
+    settings.speed = number_or(macro_parameters, "SPEED", settings.speed);
+    settings.acceleration = number_or(macro_parameters, "ACCEL", settings.acceleration);
+    settings.travel_speed = number_or(macro_parameters, "TRAVEL_SPEED", settings.travel_speed);
+    return settings;
+}
+
 VibrationsProfileSettings vibrations_settings_from_macro(const nlohmann::json& macro_parameters,
                                                          const MacroServiceSettings& service) {
     VibrationsProfileSettings settings;
     settings.output_directory = service.results_directory / "vibrations";
     settings.theme = service.theme;
     VibrationsTestSettings& test = settings.test;
-    const auto number_or = [&macro_parameters](const std::string& name, double usual) {
-        return positive_number(macro_parameters, name).value_or(usual);
-    };
-    test.size_mm = number_or("SIZE", test.size_mm);
-    test.height_mm = number_or("Z_HEIGHT", test.height_mm);
-    test.max_speed = number_or("MAX_SPEED", test.max_speed);
-    test.speed_increment = number_or("SPEED_INCREMENT", test.speed_increment);
-    test.acceleration = number_or("ACCEL", test.acceleration);
-    test.travel_speed = number_or("TRAVEL_SPEED", test.travel_speed);
+    test.size_mm = number_or(macro_parameters, "SIZE", test.size_mm);
+    test.height_mm = number_or(macro_parameters, "Z_HEIGHT", test.height_mm);
+    test.max_speed = number_or(macro_parameters, "MAX_SPEED", test.max_speed);
+    test.speed_increment = number_or(macro_parameters, "SPEED_INCREMENT", test.speed_increment);
+    test.acceleration = number_or(macro_parameters, "ACCEL", test.acceleration);
+    test.travel_speed = number_or(macro_parameters, "TRAVEL_SPEED", test.travel_speed);
     return settings;
 }
 
@@ -155,6 +169,7 @@ void serve_macros_until_disconnected(KlipperClient& klipper, const MacroServiceS
     klipper.register_remote_method(kShaperMethod);
     klipper.register_remote_method(kBeltsMethod);
     klipper.register_remote_method(kVibrationsMethod);
+    klipper.register_remote_method(kAxesMapMethod);
     while (true) {
         run_macro(klipper, klipper.wait_for_remote_call(), settings);
         return_free_memory_to_system();

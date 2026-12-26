@@ -22,7 +22,8 @@ CAN toolhead board. Stay near the emergency stop on the first run.
 | Input shaper calibration | done |
 | Belts comparison (CoreXY) | done |
 | Vibrations profile (CoreXY, Cartesian) | done, tested on the CoreXY printer above |
-| Axes map, static frequency | not yet, use the original Shake&Tune |
+| Axes map | new, tested on a simulated printer only |
+| Static frequency | not yet, use the original Shake&Tune |
 
 ## Compared with the original
 
@@ -95,6 +96,7 @@ Home the printer, then run one of these:
 AXES_SHAPER_CALIBRATION
 COMPARE_BELTS_RESPONSES
 CREATE_VIBRATIONS_PROFILE
+AXES_MAP_CALIBRATION
 ```
 
 The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper`, `belts` and
@@ -102,6 +104,9 @@ The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_sha
 
 `CREATE_VIBRATIONS_PROFILE` moves the head at 100 speeds in 2 directions, which takes about 12 minutes
 with the usual settings, and finds the speeds that shake least.
+
+`AXES_MAP_CALIBRATION` finds the `axes_map` of the accelerometer in a few seconds. It moves the head 30 mm
+to the right and back, then 30 mm to the back and back. Z needs no movement, because the gravity shows it.
 
 | Parameter of the first two | Default | Meaning |
 |---|---|---|
@@ -124,8 +129,15 @@ with the usual settings, and finds the speeds that shake least.
 | `ACCEL` | `3000` | Acceleration [mm/s²] |
 | `TRAVEL_SPEED` | `120` | Speed between the tests [mm/s] |
 
-The program also works without the macro: `shaketune measure-shaper`, `measure-belts` and
-`measure-vibrations` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
+| Only for `AXES_MAP_CALIBRATION` | Default | Meaning |
+|---|---|---|
+| `Z_HEIGHT` | `20` | Height of the nozzle [mm] |
+| `SPEED` | `80` | Speed of the movements [mm/s] |
+| `ACCEL` | `1500` | Acceleration [mm/s²] |
+| `TRAVEL_SPEED` | `120` | Speed to the center of the bed [mm/s] |
+
+The program also works without the macro: `shaketune measure-shaper`, `measure-belts`,
+`measure-vibrations` and `measure-axes-map` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
 has a `--help`.
 
 Stopping the program in the middle of a test, with Ctrl+C or `systemctl stop`, puts the input shaper and

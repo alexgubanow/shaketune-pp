@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 
+#include "axes_map_calibration.hpp"
 #include "belts_comparison.hpp"
 #include "klipper_client.hpp"
 #include "shaper_calibration.hpp"
@@ -20,6 +21,8 @@ ShaperCalibrationSettings shaper_settings_from_macro(const nlohmann::json& macro
 
 BeltsComparisonSettings belts_settings_from_macro(const nlohmann::json& macro_parameters,
                                                   const MacroServiceSettings& service);
+
+AxesMapCalibrationSettings axes_map_settings_from_macro(const nlohmann::json& macro_parameters);
 
 VibrationsProfileSettings vibrations_settings_from_macro(const nlohmann::json& macro_parameters,
                                                          const MacroServiceSettings& service);

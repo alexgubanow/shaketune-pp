@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 
+#include "axes_map_calibration.hpp"
 #include "belts_comparison.hpp"
 #include "belts_graph.hpp"
 #include "belts_report.hpp"
@@ -54,6 +55,11 @@ struct AnalyzeVibrationsArguments {
 struct MeasureVibrationsArguments {
     std::filesystem::path klipper_socket;
     shaketune::VibrationsProfileSettings profile;
+};
+
+struct MeasureAxesMapArguments {
+    std::filesystem::path klipper_socket;
+    shaketune::AxesMapCalibrationSettings calibration;
 };
 
 struct MeasureShaperArguments {
@@ -138,6 +144,11 @@ void measure_shaper(const MeasureShaperArguments& arguments) {
 void measure_belts(const MeasureBeltsArguments& arguments) {
     shaketune::KlipperClient klipper(arguments.klipper_socket);
     shaketune::compare_printer_belts(klipper, arguments.comparison, print_line, print_line);
+}
+
+void measure_axes_map(const MeasureAxesMapArguments& arguments) {
+    shaketune::KlipperClient klipper(arguments.klipper_socket);
+    shaketune::calibrate_axes_map(klipper, arguments.calibration, print_line);
 }
 
 void measure_vibrations(const MeasureVibrationsArguments& arguments) {
@@ -301,6 +312,30 @@ void add_measure_vibrations_command(CLI::App& app, MeasureVibrationsArguments& a
     command.callback([&arguments] { measure_vibrations(arguments); });
 }
 
+void add_measure_axes_map_command(CLI::App& app, MeasureAxesMapArguments& arguments) {
+    shaketune::AxesMapCalibrationSettings& calibration = arguments.calibration;
+    arguments.klipper_socket = default_klipper_socket();
+    CLI::App& command =
+        *app.add_subcommand("measure-axes-map", "Find how the accelerometer is mounted");
+    command.add_option("--socket", arguments.klipper_socket, "API socket of Klipper")
+        ->capture_default_str();
+    command.add_option("--z-height", calibration.height_mm, "Height of the nozzle [mm]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--speed", calibration.speed, "Speed of the movements [mm/s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--accel", calibration.acceleration, "Acceleration [mm/s^2]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command
+        .add_option("--travel-speed", calibration.travel_speed,
+                    "Speed to the center of the bed [mm/s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.callback([&arguments] { measure_axes_map(arguments); });
+}
+
 void add_measure_shaper_command(CLI::App& app, MeasureShaperArguments& arguments) {
     shaketune::ShaperCalibrationSettings& calibration = arguments.calibration;
     arguments.klipper_socket = default_klipper_socket();
@@ -354,6 +389,7 @@ int main(int argc, char** argv) {
     MeasureShaperArguments measure_shaper_arguments;
     MeasureBeltsArguments measure_belts_arguments;
     MeasureVibrationsArguments measure_vibrations_arguments;
+    MeasureAxesMapArguments measure_axes_map_arguments;
     shaketune::MacroServiceSettings service_settings;
     add_analyze_shaper_command(app, analyze_shaper_arguments);
     add_analyze_belts_command(app, analyze_belts_arguments);
@@ -361,6 +397,7 @@ int main(int argc, char** argv) {
     add_measure_shaper_command(app, measure_shaper_arguments);
     add_measure_belts_command(app, measure_belts_arguments);
     add_measure_vibrations_command(app, measure_vibrations_arguments);
+    add_measure_axes_map_command(app, measure_axes_map_arguments);
     add_serve_command(app, service_settings);
     try {
         app.parse(argc, argv);
