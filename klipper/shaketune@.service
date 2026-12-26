@@ -1,0 +1,13 @@
+[Unit]
+Description=Shake&Tune++ service for Klipper, user %i
+After=klipper.service
+
+[Service]
+User=%i
+ExecStart=/home/%i/shaketune-pp/shaketune serve
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+file(GLOB sources ${ROOT}/src/*.cpp ${ROOT}/src/*.hpp ${ROOT}/tests/*.cpp)
+
+set(banned_c_library "(fopen|fread|fwrite|popen|printf|fputs|[^a-z]puts|scanf|fmt::print|pthread|<cstdio>|<stdio.h>)")
+set(banned_comments "^([^\"]|\"[^\"]*\")*(//|/\\*)")
+set(banned_aliases "(^|[^a-z_])(using|typedef)[^a-z_]|namespace +[a-z_]+ *=")
+
+foreach(source IN LISTS sources)
+  foreach(rule banned_c_library banned_comments banned_aliases)
+    file(STRINGS ${source} violations REGEX "${${rule}}")
+    if(violations)
+      message(SEND_ERROR "${rule} in ${source}: ${violations}")
+    endif()
+  endforeach()
+endforeach()
+
+if(CLANG_FORMAT)
+  execute_process(COMMAND ${CLANG_FORMAT} --dry-run --Werror ${sources} RESULT_VARIABLE format_result)
+  if(NOT format_result EQUAL 0)
+    message(SEND_ERROR "Run clang-format -i src/* tests/*")
+  endif()
+endif()

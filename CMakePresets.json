@@ -1,0 +1,29 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "release", "generator": "Ninja", "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "debug", "generator": "Ninja", "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all" }
+    },
+    {
+      "name": "aarch64-static", "generator": "Ninja", "binaryDir": "${sourceDir}/build/aarch64-static",
+      "toolchainFile": "${sourceDir}/cmake/aarch64-linux-gnu.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHAKETUNE_STATIC": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "release", "configurePreset": "release", "targets": ["shaketune", "core_test"] },
+    { "name": "debug", "configurePreset": "debug", "targets": ["shaketune", "core_test"] },
+    { "name": "aarch64-static", "configurePreset": "aarch64-static", "targets": ["shaketune", "core_test"] }
+  ],
+  "testPresets": [
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+    { "name": "aarch64-static", "configurePreset": "aarch64-static", "output": { "outputOnFailure": true } }
+  ]
+}
