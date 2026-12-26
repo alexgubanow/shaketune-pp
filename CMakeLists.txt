@@ -31,6 +31,8 @@ add_library(shaketune_core STATIC
   src/klipper_client.cpp
   src/macro_service.cpp
   src/measurement_quality.cpp
+  src/motion_session.cpp
+  src/numeric.cpp
   src/peaks.cpp
   src/recording.cpp
   src/resonance_test.cpp
@@ -40,7 +42,13 @@ add_library(shaketune_core STATIC
   src/shaper_report.cpp
   src/spectrum.cpp
   src/timestamp.cpp
-  src/vibration_sweep.cpp)
+  src/stop_signals.cpp
+  src/vibration_recordings.cpp
+  src/vibration_sweep.cpp
+  src/vibrations_graph.cpp
+  src/vibrations_profile.cpp
+  src/vibrations_report.cpp
+  src/vibrations_test.cpp)
 target_include_directories(shaketune_core PUBLIC src)
 target_link_libraries(shaketune_core
   PUBLIC header_libraries
@@ -57,7 +65,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(core_test tests/shaper_test.cpp tests/klipper_test.cpp tests/motion_test.cpp tests/belts_test.cpp)
+  add_executable(core_test tests/shaper_test.cpp tests/klipper_test.cpp tests/motion_test.cpp tests/belts_test.cpp tests/vibrations_test.cpp)
   target_include_directories(core_test SYSTEM PRIVATE third_party/doctest)
   target_link_libraries(core_test PRIVATE shaketune_core)
   if(SHAKETUNE_STATIC)

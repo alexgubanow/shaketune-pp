@@ -224,6 +224,8 @@ TEST_CASE("a resonance test shakes with G-code and keeps the samples itself") {
                                      {{"max_velocity", 300.0},
                                       {"max_accel", 3000.0},
                                       {"minimum_cruise_ratio", 0.5},
+                                      {"axis_minimum", {0.0, 0.0, 0.0, 0.0}},
+                                      {"axis_maximum", {300.0, 300.0, 250.0, 0.0}},
                                       {"print_time", print_time},
                                       {"stalls", stall_count}}},
                                     {"gcode_move",
@@ -261,11 +263,11 @@ TEST_CASE("a resonance test shakes with G-code and keeps the samples itself") {
             klipper, printer, target, settings, [](std::string_view) {});
         CHECK(recording.time_seconds == std::vector<double>{100.5, 101.0});
         CHECK(recording.acceleration_xyz[2] == std::vector<double>{4.0, 7.0});
-        CHECK(scripts[1].find("G1 X150.000000 Y150.000000 Z19.900000 F3000.000") !=
+        CHECK(scripts[3].find("G1 X150.000000 Y150.000000 Z19.900000 F3000.000") !=
               std::string::npos);
         CHECK(scripts[2] == "SET_INPUT_SHAPER SHAPER_FREQ_X=0");
-        CHECK(scripts[6].find("G1 Y") != std::string::npos);
-        CHECK(scripts[6].find('X') == std::string::npos);
+        CHECK(scripts[7].find("G1 Y") != std::string::npos);
+        CHECK(scripts[7].find('X') == std::string::npos);
     }
     SUBCASE("the accelerometer is noisy") {
         standstill_noise = 9000.0;
@@ -320,8 +322,30 @@ TEST_CASE("macro parameters become shaper settings") {
     CHECK(belts.test.hertz_per_second == 4.0);
     CHECK(belts.output_directory == std::filesystem::path("results") / "belts");
 
+    const shaketune::VibrationsProfileSettings vibrations =
+        shaketune::vibrations_settings_from_macro({{"MAX_SPEED", "120"}, {"SIZE", ""}}, service);
+    CHECK(vibrations.test.max_speed == 120.0);
+    CHECK(vibrations.test.size_mm == 100.0);
+    CHECK(vibrations.output_directory == std::filesystem::path("results") / "vibrations");
+
     CHECK_THROWS_WITH_AS(shaketune::shaper_settings_from_macro({{"AXIS", "z"}}, service),
                          "AXIS must be x, y or all, not z", std::runtime_error);
     CHECK_THROWS_WITH_AS(shaketune::shaper_settings_from_macro({{"SCV", "fast"}}, service),
                          "SCV must be a positive number, not fast", std::runtime_error);
+}
+
+TEST_CASE("a stop ends the wait for Klipper") {
+    const FakeKlipper server([](const nlohmann::json& request) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return std::vector<nlohmann::json>{success(request, nlohmann::json::object())};
+    });
+    std::array<int, 2> pipe_ends{};
+    REQUIRE(::pipe(pipe_ends.data()) == 0);
+    const shaketune::FileDescriptor stop(pipe_ends[0]);
+    const shaketune::FileDescriptor stop_sender(pipe_ends[1]);
+    shaketune::KlipperClient klipper(FakeKlipper::socket_file());
+    klipper.stop_when_readable(stop);
+    klipper.run_gcode("M400");
+    REQUIRE(::write(stop_sender.get(), "x", 1) == 1);
+    CHECK_THROWS_AS(klipper.run_gcode("M400"), shaketune::StopRequested);
 }

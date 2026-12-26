@@ -18,6 +18,10 @@
 #include "shaper_calibration.hpp"
 #include "shaper_graph.hpp"
 #include "shaper_report.hpp"
+#include "vibration_recordings.hpp"
+#include "vibrations_graph.hpp"
+#include "vibrations_profile.hpp"
+#include "vibrations_report.hpp"
 
 namespace {
 
@@ -36,6 +40,20 @@ struct AnalyzeBeltsArguments {
     std::filesystem::path json_file;
     shaketune::GraphTheme theme = shaketune::GraphTheme::Dark;
     shaketune::BeltsAnalysisSettings analysis;
+};
+
+struct AnalyzeVibrationsArguments {
+    std::filesystem::path recordings_folder;
+    std::filesystem::path graph_file;
+    std::filesystem::path json_file;
+    shaketune::GraphTheme theme = shaketune::GraphTheme::Dark;
+    shaketune::MotorLayout layout = shaketune::MotorLayout::CoreXY;
+    shaketune::VibrationsAnalysisSettings analysis;
+};
+
+struct MeasureVibrationsArguments {
+    std::filesystem::path klipper_socket;
+    shaketune::VibrationsProfileSettings profile;
 };
 
 struct MeasureShaperArguments {
@@ -92,6 +110,22 @@ void analyze_belts(const AnalyzeBeltsArguments& arguments) {
     }
 }
 
+void analyze_vibrations(const AnalyzeVibrationsArguments& arguments) {
+    const shaketune::VibrationsReport report = shaketune::analyze_vibrations(
+        shaketune::load_vibrations(arguments.recordings_folder, arguments.analysis),
+        arguments.layout);
+    std::cout << shaketune::describe(report);
+    if (!arguments.json_file.empty()) {
+        shaketune::save_json(arguments.json_file, report);
+    }
+    if (!arguments.graph_file.empty()) {
+        shaketune::save_vibrations_graph(
+            arguments.graph_file, report,
+            fmt::format("Vibrations: {}", arguments.recordings_folder.filename().string()),
+            arguments.theme);
+    }
+}
+
 void print_line(std::string_view line) {
     std::cout << line << std::endl;
 }
@@ -104,6 +138,11 @@ void measure_shaper(const MeasureShaperArguments& arguments) {
 void measure_belts(const MeasureBeltsArguments& arguments) {
     shaketune::KlipperClient klipper(arguments.klipper_socket);
     shaketune::compare_printer_belts(klipper, arguments.comparison, print_line, print_line);
+}
+
+void measure_vibrations(const MeasureVibrationsArguments& arguments) {
+    shaketune::KlipperClient klipper(arguments.klipper_socket);
+    shaketune::profile_printer_vibrations(klipper, arguments.profile, print_line, print_line);
 }
 
 void add_theme_option(CLI::App& command, shaketune::GraphTheme& theme) {
@@ -184,6 +223,32 @@ void add_analyze_belts_command(CLI::App& app, AnalyzeBeltsArguments& arguments) 
     command.callback([&arguments] { analyze_belts(arguments); });
 }
 
+void add_analyze_vibrations_command(CLI::App& app, AnalyzeVibrationsArguments& arguments) {
+    const std::map<std::string, shaketune::MotorLayout> layouts{
+        {"cartesian", shaketune::MotorLayout::Cartesian},
+        {"corexy", shaketune::MotorLayout::CoreXY}};
+    CLI::App& command =
+        *app.add_subcommand("vibrations", "Find quiet speeds in the recordings of a folder");
+    command
+        .add_option("folder", arguments.recordings_folder,
+                    "Folder with motor1_<speed>.csv and motor2_<speed>.csv")
+        ->required()
+        ->check(CLI::ExistingDirectory);
+    command.add_option("--graph", arguments.graph_file, "Graph to write: .png, .svg or .pdf");
+    command.add_option("--json", arguments.json_file, "Results to write as JSON");
+    command.add_option("--kinematics", arguments.layout, "Which way the motors move the head")
+        ->transform(CLI::CheckedTransformer(layouts))
+        ->type_name("corexy|cartesian")
+        ->option_text("corexy|cartesian");
+    command
+        .add_option("--window-steps", arguments.analysis.steps_per_window,
+                    "Steps that a window of the spectrum takes to pass, Klipper uses 2")
+        ->check(CLI::Range(2, 64))
+        ->capture_default_str();
+    add_theme_option(command, arguments.theme);
+    command.callback([&arguments] { analyze_vibrations(arguments); });
+}
+
 void add_measure_belts_command(CLI::App& app, MeasureBeltsArguments& arguments) {
     shaketune::BeltsComparisonSettings& comparison = arguments.comparison;
     arguments.klipper_socket = default_klipper_socket();
@@ -199,6 +264,41 @@ void add_measure_belts_command(CLI::App& app, MeasureBeltsArguments& arguments) 
     add_test_options(command, comparison.test);
     add_theme_option(command, comparison.theme);
     command.callback([&arguments] { measure_belts(arguments); });
+}
+
+void add_measure_vibrations_command(CLI::App& app, MeasureVibrationsArguments& arguments) {
+    shaketune::VibrationsProfileSettings& profile = arguments.profile;
+    shaketune::VibrationsTestSettings& test = profile.test;
+    arguments.klipper_socket = default_klipper_socket();
+    profile.output_directory = default_results_directory() / "vibrations";
+    CLI::App& command =
+        *app.add_subcommand("measure-vibrations", "Move at many speeds and find the quiet ones");
+    command.add_option("--socket", arguments.klipper_socket, "API socket of Klipper")
+        ->capture_default_str();
+    command.add_option("--output-dir", profile.output_directory, "Folder for the graphs")
+        ->capture_default_str();
+    command.add_flag("--keep-recordings", profile.keep_recordings,
+                     "Save the samples as CSV next to the graphs");
+    command.add_option("--size", test.size_mm, "Length of the movements [mm]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--z-height", test.height_mm, "Height of the nozzle [mm]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--max-speed", test.max_speed, "Fastest speed tested [mm/s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--speed-increment", test.speed_increment, "Step between speeds [mm/s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--accel", test.acceleration, "Acceleration [mm/s^2]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    command.add_option("--travel-speed", test.travel_speed, "Speed between the tests [mm/s]")
+        ->check(CLI::PositiveNumber)
+        ->capture_default_str();
+    add_theme_option(command, profile.theme);
+    command.callback([&arguments] { measure_vibrations(arguments); });
 }
 
 void add_measure_shaper_command(CLI::App& app, MeasureShaperArguments& arguments) {
@@ -246,17 +346,21 @@ void add_serve_command(CLI::App& app, shaketune::MacroServiceSettings& settings)
 }
 
 int main(int argc, char** argv) {
-    CLI::App app{"Shake&Tune++: input shaper and belt tests for Klipper"};
+    CLI::App app{"Shake&Tune++: input shaper, belt and vibration tests for Klipper"};
     app.require_subcommand(1);
     AnalyzeShaperArguments analyze_shaper_arguments;
     AnalyzeBeltsArguments analyze_belts_arguments;
+    AnalyzeVibrationsArguments analyze_vibrations_arguments;
     MeasureShaperArguments measure_shaper_arguments;
     MeasureBeltsArguments measure_belts_arguments;
+    MeasureVibrationsArguments measure_vibrations_arguments;
     shaketune::MacroServiceSettings service_settings;
     add_analyze_shaper_command(app, analyze_shaper_arguments);
     add_analyze_belts_command(app, analyze_belts_arguments);
+    add_analyze_vibrations_command(app, analyze_vibrations_arguments);
     add_measure_shaper_command(app, measure_shaper_arguments);
     add_measure_belts_command(app, measure_belts_arguments);
+    add_measure_vibrations_command(app, measure_vibrations_arguments);
     add_serve_command(app, service_settings);
     try {
         app.parse(argc, argv);

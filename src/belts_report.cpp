@@ -6,11 +6,11 @@
 #include <cmath>
 #include <fstream>
 #include <nlohmann/json.hpp>
-#include <numeric>
 #include <optional>
 #include <span>
 #include <stdexcept>
 
+#include "numeric.hpp"
 #include "peaks.hpp"
 
 namespace shaketune {
@@ -24,59 +24,12 @@ constexpr double kOutlierSpreads = 1.5;
 constexpr double kIdealPairCount = 2.0;
 constexpr double kUnpairedPeakPenalty = 30.0;
 
-std::vector<double> evenly_spaced_frequencies(double max_frequency_hz) {
-    std::vector<double> frequencies;
-    for (std::size_t point = 0; point < kProfilePoints; ++point) {
-        frequencies.push_back(max_frequency_hz * static_cast<double>(point) /
-                              static_cast<double>(kProfilePoints - 1));
-    }
-    return frequencies;
-}
-
-std::vector<double> interpolate(std::span<const double> x, std::span<const double> y,
-                                std::span<const double> wanted_x) {
-    std::vector<double> values;
-    for (const double wanted : wanted_x) {
-        const std::size_t right =
-            static_cast<std::size_t>(std::distance(x.begin(), std::ranges::upper_bound(x, wanted)));
-        if (right == 0) {
-            values.push_back(y.front());
-        } else if (right == x.size()) {
-            values.push_back(y.back());
-        } else {
-            const double share = (wanted - x[right - 1]) / (x[right] - x[right - 1]);
-            values.push_back(std::lerp(y[right - 1], y[right], share));
-        }
-    }
-    return values;
-}
-
 double quantile(std::vector<double> values, double share) {
     std::ranges::sort(values);
     const double position = share * static_cast<double>(values.size() - 1);
     const std::size_t left = static_cast<std::size_t>(position);
     const std::size_t right = std::min(left + 1, values.size() - 1);
     return std::lerp(values[left], values[right], position - static_cast<double>(left));
-}
-
-double correlation(const std::vector<double>& first, const std::vector<double>& second) {
-    const double count = static_cast<double>(first.size());
-    const double first_mean = std::accumulate(first.begin(), first.end(), 0.0) / count;
-    const double second_mean = std::accumulate(second.begin(), second.end(), 0.0) / count;
-    double covariance = 0.0;
-    double first_variance = 0.0;
-    double second_variance = 0.0;
-    for (std::size_t i = 0; i < first.size(); ++i) {
-        const double first_offset = first[i] - first_mean;
-        const double second_offset = second[i] - second_mean;
-        covariance += first_offset * second_offset;
-        first_variance += first_offset * first_offset;
-        second_variance += second_offset * second_offset;
-    }
-    if (!(first_variance > 0.0 && second_variance > 0.0)) {
-        throw std::runtime_error("the recording has no vibrations to analyse");
-    }
-    return covariance / std::sqrt(first_variance * second_variance);
 }
 
 BeltProfile profile_belt(const AccelerometerRecording& recording,
@@ -168,7 +121,7 @@ BeltsReport compare_belts(const AccelerometerRecording& belt_a,
                           const AccelerometerRecording& belt_b,
                           const BeltsAnalysisSettings& settings) {
     BeltsReport report;
-    report.frequency_hz = evenly_spaced_frequencies(settings.max_frequency_hz);
+    report.frequency_hz = evenly_spaced(0.0, settings.max_frequency_hz, kProfilePoints);
     report.belts = {profile_belt(belt_a, report.frequency_hz, settings),
                     profile_belt(belt_b, report.frequency_hz, settings)};
     pair_peaks(report);

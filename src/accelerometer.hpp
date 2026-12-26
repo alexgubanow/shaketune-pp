@@ -15,6 +15,7 @@ public:
 
     void wait_until_received(double print_time);
     AccelerometerRecording take_recording(double start_print_time, double end_print_time);
+    void forget_losses();
     SampleLosses losses() const;
 
 private:
@@ -23,6 +24,7 @@ private:
     KlipperClient& klipper_;
     AccelerometerRecording received_;
     SampleLosses losses_;
+    SampleLosses forgotten_losses_;
 };
 
 }

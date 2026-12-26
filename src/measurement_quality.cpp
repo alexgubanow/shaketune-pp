@@ -80,7 +80,7 @@ void require_complete(const AccelerometerRecording& recording, const SampleLosse
     const double share =
         static_cast<double>(lost) / static_cast<double>(recording.time_seconds.size() + lost);
     if (share > kLostShareLimit) {
-        throw std::runtime_error(fmt::format(
+        throw DisturbedTest(fmt::format(
             "up to {:.1f} % of the accelerometer samples were lost ({} sensor overflows), the "
             "limit is {:.1f} %. Check its wiring and the load of its board",
             share * 100.0, losses.sensor_overflows, kLostShareLimit * 100.0));

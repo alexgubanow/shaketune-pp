@@ -5,6 +5,7 @@
 #include "belts_comparison.hpp"
 #include "klipper_client.hpp"
 #include "shaper_calibration.hpp"
+#include "vibrations_profile.hpp"
 
 namespace shaketune {
 
@@ -19,6 +20,9 @@ ShaperCalibrationSettings shaper_settings_from_macro(const nlohmann::json& macro
 
 BeltsComparisonSettings belts_settings_from_macro(const nlohmann::json& macro_parameters,
                                                   const MacroServiceSettings& service);
+
+VibrationsProfileSettings vibrations_settings_from_macro(const nlohmann::json& macro_parameters,
+                                                         const MacroServiceSettings& service);
 
 void serve_macros_until_disconnected(KlipperClient& klipper, const MacroServiceSettings& settings);
 

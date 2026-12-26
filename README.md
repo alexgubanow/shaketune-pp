@@ -1,6 +1,6 @@
 # Shake&Tune++
 
-Fast input shaper calibration and belts comparison for [Klipper](https://www.klipper3d.org/), written in C++.
+Fast input shaper calibration, belts comparison and vibrations profile for [Klipper](https://www.klipper3d.org/), written in C++.
 
 It runs as its own program next to Klipper and talks to it over the API socket. The sweep is sent as
 G-code and the accelerometer samples are collected outside Klipper, so nothing heavy runs inside it.
@@ -21,7 +21,8 @@ CAN toolhead board. Stay near the emergency stop on the first run.
 |---|---|
 | Input shaper calibration | done |
 | Belts comparison (CoreXY) | done |
-| Vibrations, axes map, static frequency | not yet, use the original Shake&Tune |
+| Vibrations profile (CoreXY, Cartesian) | new, tested on a simulated printer only |
+| Axes map, static frequency | not yet, use the original Shake&Tune |
 
 ## Compared with the original
 
@@ -58,7 +59,7 @@ On the real printer, eight fast sweeps and four slow ones (130 s) gave the same 
 ```sh
 git clone https://github.com/alexgubanow/shaketune-pp ~/shaketune-pp
 cd ~/shaketune-pp
-curl -fL -o shaketune https://github.com/alexgubanow/shaketune-pp/releases/download/v0.2.0/shaketune-aarch64
+curl -fL -o shaketune https://github.com/alexgubanow/shaketune-pp/releases/download/v0.3.0/shaketune-aarch64
 chmod +x shaketune
 ./shaketune --help
 
@@ -90,11 +91,16 @@ Home the printer, then run one of these:
 ```
 AXES_SHAPER_CALIBRATION
 COMPARE_BELTS_RESPONSES
+CREATE_VIBRATIONS_PROFILE
 ```
 
-The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper` and `belts`.
+The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_shaper`, `belts` and
+`vibrations`.
 
-| Parameter of both | Default | Meaning |
+`CREATE_VIBRATIONS_PROFILE` moves the head at 100 speeds in 2 directions, which takes about 13 minutes
+with the usual settings, and finds the speeds that shake least.
+
+| Parameter of the first two | Default | Meaning |
 |---|---|---|
 | `FREQ_START`, `FREQ_END` | `[resonance_tester]` | Range of the sweep [Hz] |
 | `HZ_PER_SEC` | `8` | Speed of the sweep |
@@ -106,11 +112,22 @@ The graphs are saved in `~/printer_data/config/ShakeTune_results`, in `input_sha
 | `SCV` | from the printer | Square corner velocity [mm/s] |
 | `MAX_SMOOTHING` | none | Largest smoothing allowed |
 
-The program also works without the macro: `shaketune measure-shaper` and `shaketune measure-belts`
-run a test, `shaketune shaper` and `shaketune belts` analyse recordings of Klipper. Each has a `--help`.
+| Only for `CREATE_VIBRATIONS_PROFILE` | Default | Meaning |
+|---|---|---|
+| `SIZE` | `100` | Length of the movements [mm] |
+| `Z_HEIGHT` | `20` | Height of the nozzle [mm] |
+| `MAX_SPEED` | `200` | Fastest speed tested [mm/s] |
+| `SPEED_INCREMENT` | `2` | Step between speeds [mm/s], larger is quicker |
+| `ACCEL` | `3000` | Acceleration [mm/s²] |
+| `TRAVEL_SPEED` | `120` | Speed between the tests [mm/s] |
 
-If the program is killed in the middle of a test, the input shaper stays off and the velocity limits
-stay changed until Klipper restarts.
+The program also works without the macro: `shaketune measure-shaper`, `measure-belts` and
+`measure-vibrations` run a test, `shaketune shaper`, `belts` and `vibrations` analyse recordings. Each
+has a `--help`.
+
+Stopping the program in the middle of a test, with Ctrl+C or `systemctl stop`, puts the input shaper and
+the velocity limits back once the movement already sent is done. Only `kill -9` leaves them changed until
+Klipper restarts.
 
 ## Licence
 

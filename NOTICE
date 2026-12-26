@@ -1,10 +1,10 @@
-Shake&Tune++: input shaper and belt tests for Klipper
+Shake&Tune++: input shaper, belt and vibration tests for Klipper
 Independent C++ rewrite, not affiliated with the original Shake&Tune
 Licensed under the GNU General Public License v3.0, see LICENSE.
 
 Copyright (C) 2024 Félix Boisselier <felix@fboisselier.fr>
-    Shake&Tune. src/peaks.cpp, src/shaper_report.cpp and src/belts_report.cpp are
-    ported from it.
+    Shake&Tune. src/peaks.cpp, src/shaper_report.cpp, src/belts_report.cpp,
+    src/vibrations_report.cpp and src/vibrations_test.cpp are ported from it.
 
 Copyright (C) 2020-2026 Dmitry Butyugin <dmbutyugin@google.com>
     Klipper. src/spectrum.cpp and src/shaper.cpp are ported from

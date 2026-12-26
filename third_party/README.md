@@ -7,4 +7,4 @@ Only the files that Shake&Tune++ uses, unchanged, each with its licence.
 | CLI11 | 2.7.2 | https://github.com/CLIUtils/CLI11 |
 | pocketfft | 2b80f5e | https://github.com/mreineck/pocketfft |
 | doctest | 2.5.3 | https://github.com/doctest/doctest |
-| CPlotPlot | 465ffca | https://github.com/alexgubanow/CPlotPlot |
+| CPlotPlot | 0b0b519 | https://github.com/alexgubanow/CPlotPlot |

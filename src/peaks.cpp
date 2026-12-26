@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numbers>
 #include <numeric>
+#include <stdexcept>
 
 namespace shaketune {
 namespace {
@@ -44,8 +45,14 @@ std::optional<double> damping_ratio_from_bandwidth(double relative_bandwidth) {
 }
 
 Resonance find_resonance_by_half_power_bandwidth(std::span<const double> density,
-                                                 std::span<const double> frequency_hz) {
-    const std::size_t top = index_of_maximum(density);
+                                                 std::span<const double> frequency_hz,
+                                                 double min_frequency_hz) {
+    const std::size_t lowest = static_cast<std::size_t>(std::distance(
+        frequency_hz.begin(), std::ranges::lower_bound(frequency_hz, min_frequency_hz)));
+    if (lowest == frequency_hz.size()) {
+        throw std::runtime_error("the highest frequency shown is too low");
+    }
+    const std::size_t top = lowest + index_of_maximum(density.subspan(lowest));
     const double half_power = density[top] / std::numbers::sqrt2;
     Resonance resonance{.frequency_hz = frequency_hz[top], .damping_ratio = std::nullopt};
 
@@ -84,6 +91,12 @@ std::vector<std::size_t> find_peak_indices(std::span<const double> curve, double
             continue;
         }
         const std::size_t first = i > search.vicinity ? i - search.vicinity : 0;
+        const std::size_t smooth_last = std::min(smooth.size(), i + search.vicinity + 1);
+        const double lowest_nearby =
+            std::ranges::min(std::span<const double>(smooth).subspan(first, smooth_last - first));
+        if (smooth[i] - lowest_nearby <= search.min_relative_height * smooth[i]) {
+            continue;
+        }
         const std::size_t last = std::min(curve.size(), i + search.vicinity + 1);
         peaks.push_back(first + index_of_maximum(curve.subspan(first, last - first)));
     }

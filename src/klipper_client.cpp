@@ -117,6 +117,10 @@ bool KlipperClient::receive_update(std::chrono::milliseconds limit) {
     return true;
 }
 
+void KlipperClient::stop_when_readable(const FileDescriptor& stop) {
+    waiter_.stop_when_readable(stop);
+}
+
 void KlipperClient::set_silence_limit(std::chrono::milliseconds limit) {
     silence_limit_ = limit;
 }

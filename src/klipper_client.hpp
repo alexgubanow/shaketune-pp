@@ -30,6 +30,7 @@ public:
     void register_remote_method(std::string_view method);
     RemoteCall wait_for_remote_call();
     bool receive_update(std::chrono::milliseconds limit);
+    void stop_when_readable(const FileDescriptor& stop);
     void set_silence_limit(std::chrono::milliseconds limit);
 
 private:

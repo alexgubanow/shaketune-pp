@@ -59,8 +59,13 @@ AccelerometerRecording AccelerometerStream::take_recording(double start_print_ti
     return recording;
 }
 
+void AccelerometerStream::forget_losses() {
+    forgotten_losses_ = losses_;
+}
+
 SampleLosses AccelerometerStream::losses() const {
-    return losses_;
+    return {.rejected_samples = losses_.rejected_samples - forgotten_losses_.rejected_samples,
+            .sensor_overflows = losses_.sensor_overflows - forgotten_losses_.sensor_overflows};
 }
 
 void AccelerometerStream::store(const nlohmann::json& batch) {
