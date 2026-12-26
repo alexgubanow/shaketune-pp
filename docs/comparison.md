@@ -15,7 +15,7 @@ takes longer than you like.
 | | Shake&Tune 6.0.0 | Shake&Tune++ |
 |---|---|---|
 | Where it runs | Python plugin inside Klipper, analysis in a second process | Its own program, talks to Klipper over the API socket |
-| Written in | Python, with NumPy, SciPy and Matplotlib | C++, one file without dependencies |
+| Written in | Python, with NumPy and Matplotlib | C++, one file without dependencies |
 | Ready-made for | Every host that runs Klipper | 64-bit ARM, other hosts build it themselves |
 | Tested on | Many printers | One printer |
 
