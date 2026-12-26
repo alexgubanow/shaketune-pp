@@ -1,4 +1,6 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "shaper.hpp"
+
 #include <doctest/doctest.h>
 
 #include <array>
@@ -201,4 +203,29 @@ TEST_CASE("lost samples are noticed") {
                     std::runtime_error);
     CHECK_THROWS_AS(shaketune::require_complete(recording, {.sensor_overflows = 1}),
                     std::runtime_error);
+}
+
+TEST_CASE("a shaper that is better only by a hair does not take over") {
+    constexpr double bin_width_hz = 1.60227;
+    const std::vector<double> x_axis_of_a_creality_k1c{
+        0,   0,   0,   1,   2,    4,   7,   8,   8,   8,   10,  10,  8,   10,  12,  13,  13,
+        14,  18,  21,  16,  18,   22,  24,  31,  38,  41,  51,  59,  63,  80,  101, 118, 170,
+        219, 291, 443, 678, 1000, 833, 669, 606, 330, 176, 135, 94,  69,  60,  51,  48,  47,
+        44,  44,  51,  48,  43,   39,  36,  32,  27,  24,  21,  19,  16,  14,  11,  10,  9,
+        8,   7,   8,   10,  15,   21,  17,  20,  28,  44,  72,  114, 140, 138, 110, 41,  7,
+        1,   1,   1,   1,   1,    1,   1,   1,   1,   1,   1,   1};
+    shaketune::Spectrum spectrum;
+    spectrum.density_sum = x_axis_of_a_creality_k1c;
+    for (std::size_t bin = 0; bin < spectrum.density_sum.size(); ++bin) {
+        spectrum.frequency_hz.push_back(static_cast<double>(bin) * bin_width_hz);
+    }
+    for (const double damping_ratio : {0.035, 0.037, 0.041}) {
+        CAPTURE(damping_ratio);
+        const shaketune::ShaperRecommendation recommendation =
+            shaketune::recommend_shaper(spectrum, {.damping_ratio = damping_ratio});
+        const shaketune::ShaperFit& chosen =
+            recommendation.fits[recommendation.low_vibration_index];
+        CHECK(chosen.name == "mzv");
+        CHECK(is_near(chosen.frequency_hz, 62.5, 0.4));
+    }
 }

@@ -72,11 +72,11 @@ void run_macro(KlipperClient& klipper, const RemoteCall& call,
     try {
         const ShaperCalibrationSettings calibration =
             shaper_settings_from_macro(call.parameters.at("parameters"), settings);
-        show_in_console(klipper, "Shake&Tune: measuring the input shapers");
+        show_in_console(klipper, "Shake&Tune++: measuring the input shapers");
         calibrate_shapers(
             klipper, calibration, [](std::string_view) {},
             [&klipper](std::string_view result) { show_in_console(klipper, result); });
-        show_in_console(klipper, "Shake&Tune: done");
+        show_in_console(klipper, "Shake&Tune++: done");
     } catch (const std::exception& error) {
         std::cerr << "error: " << error.what() << std::endl;
         show_in_console(klipper, fmt::format("Shake&Tune error: {}", error.what()));

@@ -19,6 +19,7 @@ constexpr double kShaperFrequencyStepHz = 0.2;
 constexpr double kSmoothingForMaxAcceleration = 0.12;
 constexpr double kAccelerationForSmoothing = 5000.0;
 constexpr double kMaxPerformanceVibrations = 0.05;
+constexpr double kNoticeableVibrations = 0.005;
 constexpr std::array<double, 3> kTestedDampingRatios{0.075, 0.1, 0.15};
 
 struct ImpulseSequence {
@@ -287,8 +288,10 @@ bool is_clearly_better(const ShaperFit& candidate, const ShaperFit& current) {
     return much_better_score || better_score_and_smoothing;
 }
 
-bool has_less_vibrations_and_smoothing(const ShaperFit& candidate, const ShaperFit& current) {
-    return candidate.remaining_vibrations_share < current.remaining_vibrations_share &&
+bool has_noticeably_less_vibrations_and_less_smoothing(const ShaperFit& candidate,
+                                                       const ShaperFit& current) {
+    return candidate.remaining_vibrations_share + kNoticeableVibrations <
+               current.remaining_vibrations_share &&
            candidate.smoothing < current.smoothing;
 }
 
@@ -345,7 +348,7 @@ ShaperRecommendation recommend_shaper(const Spectrum& normalized_spectrum,
             best = index;
         }
         for (std::size_t i = tried.size(); i-- > 0;) {
-            if (has_less_vibrations_and_smoothing(tried[i], fits[best])) {
+            if (has_noticeably_less_vibrations_and_less_smoothing(tried[i], fits[best])) {
                 fits[index] = tried[i];
                 best = index;
             }

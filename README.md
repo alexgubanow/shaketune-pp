@@ -14,7 +14,8 @@ by Félix Boisselier. It is not affiliated with the original: please report prob
 
 ## Status
 
-**Early version. So far tested only on a simulated printer.** Stay near the emergency stop on the first run.
+**Early version, tested on one real printer so far:** a CoreXY Creality K1C with a BTT CB1 and an ADXL345 on a
+CAN toolhead board. Stay near the emergency stop on the first run.
 
 | Test | State |
 |---|---|
@@ -35,6 +36,16 @@ Measured on a simulated printer:
   instead of 50 %. In simulation the shapers stay within 0.2 Hz of a slow sweep.
 - One second at standstill measures the accelerometer noise before anything shakes.
 - A test that lost samples, or that Klipper did not move as planned, is rejected.
+- A shaper has to leave at least 0.5 percentage points less vibration to replace one that was already chosen.
+  Klipper has no such margin, so two nearly equal shapers can swap places from one test to the next. The
+  recommendation can therefore differ from the one of Klipper when shapers are nearly equal.
+
+On the real printer, eight fast sweeps and four slow ones (130 s) gave the same MZV shaper:
+
+| | Fast, 16 s | Slow, 130 s |
+|---|---|---|
+| X | 62.2 to 62.6 Hz | 62.4 Hz |
+| Y | 55.2 Hz | 55.0 to 55.2 Hz |
 
 ## Requirements
 
