@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "vibrations_report.hpp"
@@ -29,23 +31,36 @@ std::vector<shaketune::SpeedVibrations> motor_that_hums_at(double loud_speed, do
 
 }
 
-TEST_CASE("the speed to avoid and the quiet speeds are found") {
+TEST_CASE("speeds are quiet only if X, Y and the diagonals are quiet") {
     const std::vector<shaketune::SpeedVibrations> motor = motor_that_hums_at(80.0, 20.0);
-    const shaketune::VibrationsReport report =
+    const double other_axis_speed = 80.0 * std::numbers::sqrt2;
+    const auto find_loud = [](const shaketune::VibrationsReport& report,
+                              const std::string& directions, double speed) {
+        return std::ranges::any_of(report.loud_speeds, [&](const shaketune::LoudSpeed& loud) {
+            return loud.directions == directions &&
+                   std::abs(report.speed[loud.index] - speed) < 2.5;
+        });
+    };
+    const shaketune::VibrationsReport corexy =
+        shaketune::analyze_vibrations({motor, motor}, shaketune::MotorLayout::CoreXY);
+    CHECK(corexy.loud_speeds.size() == 2);
+    CHECK(find_loud(corexy, "45°, 135°", 80.0));
+    CHECK(find_loud(corexy, "X and Y", other_axis_speed));
+    const shaketune::VibrationsReport cartesian =
         shaketune::analyze_vibrations({motor, motor}, shaketune::MotorLayout::Cartesian);
-    REQUIRE(report.bad_speed_indices.size() >= 1);
-    const bool avoids_loud_speed = std::ranges::any_of(
-        report.bad_speed_indices,
-        [&report](std::size_t index) { return std::abs(report.speed[index] - 80.0) < 5.0; });
-    CHECK(avoids_loud_speed);
-    REQUIRE_FALSE(report.quiet_speeds.empty());
-    for (const shaketune::QuietRange& range : report.quiet_speeds) {
-        for (const std::size_t bad : report.bad_speed_indices) {
-            CHECK((range.last < bad || range.first > bad));
+    CHECK(cartesian.loud_speeds.size() == 2);
+    CHECK(find_loud(cartesian, "X, Y", 80.0));
+    CHECK(find_loud(cartesian, "the diagonals", other_axis_speed));
+    CHECK(corexy.symmetry_percent == doctest::Approx(100.0));
+    CHECK(corexy.motors.resonance.frequency_hz == doctest::Approx(150.0).epsilon(0.05));
+
+    REQUIRE(corexy.quiet_speeds.size() == 3);
+    for (const shaketune::QuietRange& range : corexy.quiet_speeds) {
+        for (const double loud : {80.0, other_axis_speed}) {
+            CHECK(
+                (corexy.speed[range.last] < loud - 5.0 || corexy.speed[range.first] > loud + 5.0));
         }
     }
-    CHECK(report.symmetry_percent == doctest::Approx(100.0));
-    CHECK(report.motors.resonance.frequency_hz == doctest::Approx(150.0).epsilon(0.05));
 }
 
 TEST_CASE("different motors are not symmetric") {

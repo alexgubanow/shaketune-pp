@@ -91,14 +91,31 @@ std::vector<std::size_t> find_peak_indices(std::span<const double> curve, double
             continue;
         }
         const std::size_t first = i > search.vicinity ? i - search.vicinity : 0;
-        const std::size_t smooth_last = std::min(smooth.size(), i + search.vicinity + 1);
-        const double lowest_nearby =
-            std::ranges::min(std::span<const double>(smooth).subspan(first, smooth_last - first));
-        if (smooth[i] - lowest_nearby <= search.min_relative_height * smooth[i]) {
-            continue;
-        }
         const std::size_t last = std::min(curve.size(), i + search.vicinity + 1);
         peaks.push_back(first + index_of_maximum(curve.subspan(first, last - first)));
+    }
+    return peaks;
+}
+
+std::vector<std::size_t> find_prominent_peaks(std::span<const double> curve,
+                                              double min_prominence) {
+    std::vector<std::size_t> peaks;
+    for (std::size_t i = 1; i + 1 < curve.size(); ++i) {
+        const double height = curve[i];
+        if (!(curve[i - 1] < height && height >= curve[i + 1])) {
+            continue;
+        }
+        double valley_before = height;
+        for (std::size_t left = i; left-- > 0 && curve[left] < height;) {
+            valley_before = std::min(valley_before, curve[left]);
+        }
+        double valley_after = height;
+        for (std::size_t right = i + 1; right < curve.size() && curve[right] <= height; ++right) {
+            valley_after = std::min(valley_after, curve[right]);
+        }
+        if (height - std::max(valley_before, valley_after) >= min_prominence) {
+            peaks.push_back(i);
+        }
     }
     return peaks;
 }

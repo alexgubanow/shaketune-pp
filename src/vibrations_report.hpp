@@ -31,11 +31,22 @@ struct QuietRange {
     double energy_percent = 0.0;
 };
 
+struct MainDirection {
+    double angle_deg = 0.0;
+    std::string name;
+};
+
+struct LoudSpeed {
+    std::size_t index = 0;
+    double energy = 0.0;
+    std::string directions;
+};
+
 struct EnergyBySpeed {
     std::vector<double> least;
     std::vector<double> most;
-    std::vector<double> variance;
-    std::vector<double> badness;
+    std::vector<double> loudest_main_direction;
+    double quiet_limit = 0.0;
 };
 
 struct MotorProfiles {
@@ -53,7 +64,7 @@ struct VibrationsReport {
     std::vector<double> energy_by_angle_and_speed;
     std::vector<double> energy_by_angle;
     EnergyBySpeed energy_by_speed;
-    std::vector<std::size_t> bad_speed_indices;
+    std::vector<LoudSpeed> loud_speeds;
     std::vector<QuietRange> quiet_speeds;
     std::vector<QuietRange> quiet_angles;
     double symmetry_percent = 0.0;
@@ -63,6 +74,11 @@ struct VibrationsReport {
 std::array<double, 2> motor_angles_deg(MotorLayout layout);
 
 std::span<const double> energies_at_angle(const VibrationsReport& report, std::size_t angle);
+
+std::vector<MainDirection> main_directions(MotorLayout layout);
+
+std::span<const double> energies_in_direction(const VibrationsReport& report,
+                                              const MainDirection& direction);
 
 std::size_t index_of_angle(const VibrationsReport& report, double angle_deg);
 

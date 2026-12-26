@@ -41,6 +41,9 @@ Measured on a simulated printer:
 - A shaper has to leave at least 0.5 percentage points less vibration to replace one that was already chosen.
   Klipper has no such margin, so two nearly equal shapers can swap places from one test to the next. The
   recommendation can therefore differ from the one of Klipper when shapers are nearly equal.
+- A speed counts as quiet only if X, Y and both diagonals are quiet at it, and every speed to avoid is listed
+  with its directions. The original rates the average over all angles, which can call a speed quiet that
+  shakes straight walls. The numbers behind it are the same.
 
 On the real printer, eight fast sweeps and four slow ones (130 s) gave the same MZV shaper:
 

@@ -26,19 +26,7 @@ constexpr std::uint32_t kPeakLineCyan = 0x00E5FF;
 constexpr double kRoomAbovePeaks = 1.1;
 constexpr std::size_t kMostReadoutsOfAKind = 6;
 
-struct NamedAngle {
-    double degrees = 0.0;
-    std::string name;
-    std::uint32_t color = 0;
-};
-
-std::array<NamedAngle, 4> named_angles(MotorLayout layout) {
-    const bool is_corexy = layout == MotorLayout::CoreXY;
-    return {{{0.0, "X, 0°", kPurple},
-             {45.0, is_corexy ? "Motor A, 45°" : "45°", kOrange},
-             {90.0, "Y, 90°", kBlue},
-             {135.0, is_corexy ? "Motor B, 135°" : "135°", kPink}}};
-}
+constexpr std::array<std::uint32_t, 3> kDirectionColors{kBlue, kOrange, kPink};
 
 std::vector<double> in_radians(std::span<const double> degrees) {
     std::vector<double> radians;
@@ -77,13 +65,25 @@ void draw_round_heatmap(cplotplot::PolarAxes& axes, const VibrationsReport& repo
     axes.set_title("Energy by direction and speed (mm/s)");
 }
 
+void mark_loud_speeds(cplotplot::Axes& axes, const VibrationsReport& report) {
+    std::vector<double> speed;
+    std::vector<double> energy;
+    for (const LoudSpeed& loud : report.loud_speeds) {
+        speed.push_back(report.speed[loud.index]);
+        energy.push_back(loud.energy);
+    }
+    if (!speed.empty()) {
+        axes.scatter(speed, energy,
+                     {.label = "Speeds to avoid",
+                      .color = cplotplot::rgb(kBadRed),
+                      .marker = cplotplot::Marker::Cross,
+                      .marker_size_pt = 7.0});
+    }
+}
+
 void draw_energy_by_speed(cplotplot::Axes& axes, const VibrationsReport& report) {
     const EnergyBySpeed& energy = report.energy_by_speed;
     const double highest = std::ranges::max(energy.most);
-    const double badness_scale = highest / std::ranges::max(energy.badness);
-    std::vector<double> badness;
-    std::ranges::transform(energy.badness, std::back_inserter(badness),
-                           [badness_scale](double value) { return value * badness_scale; });
     for (const QuietRange& range : report.quiet_speeds) {
         const bool is_first = &range == &report.quiet_speeds.front();
         axes.axvspan(
@@ -91,28 +91,14 @@ void draw_energy_by_speed(cplotplot::Axes& axes, const VibrationsReport& report)
             {.label = is_first ? "Quiet speeds" : "", .color = cplotplot::rgb(kQuietGreen)});
     }
     axes.plot(report.speed, energy.least,
-              {.label = "Quietest direction", .color = cplotplot::rgb(kBlue)});
+              {.label = "Quietest angle", .color = cplotplot::rgb(kBlue)});
     axes.plot(report.speed, energy.most,
-              {.label = "Loudest direction", .color = cplotplot::rgb(kPurple)});
-    axes.plot(
-        report.speed, energy.variance,
-        {.label = "Variance", .color = cplotplot::rgb(kOrange), .dash = cplotplot::Dash::dashed()});
-    axes.plot(
-        report.speed, badness,
-        {.label = "Badness, own scale", .color = cplotplot::rgb(kBadRed), .line_width_pt = 1.8});
-    std::vector<double> bad_speed;
-    std::vector<double> bad_height;
-    for (const std::size_t index : report.bad_speed_indices) {
-        bad_speed.push_back(report.speed[index]);
-        bad_height.push_back(badness[index]);
-    }
-    if (!bad_speed.empty()) {
-        axes.scatter(bad_speed, bad_height,
-                     {.label = "Speeds to avoid",
-                      .color = cplotplot::rgb(kBadRed),
-                      .marker = cplotplot::Marker::Cross,
-                      .marker_size_pt = 7.0});
-    }
+              {.label = "Loudest angle", .color = cplotplot::rgb(kPurple)});
+    axes.plot(report.speed, energy.loudest_main_direction,
+              {.label = "Loudest of X, Y, diagonals",
+               .color = cplotplot::rgb(kBadRed),
+               .line_width_pt = 1.8});
+    mark_loud_speeds(axes, report);
     axes.set_title("Energy by speed");
     axes.set_xlabel("Speed (mm/s)");
     axes.set_ylabel("Energy");
@@ -124,8 +110,8 @@ void draw_energy_by_speed(cplotplot::Axes& axes, const VibrationsReport& report)
 void draw_heatmap(cplotplot::Axes& axes, const VibrationsReport& report) {
     axes.pcolormesh(report.speed, report.angle_deg, report.energy_by_angle_and_speed,
                     heatmap_colors());
-    for (const std::size_t index : report.bad_speed_indices) {
-        axes.axvline(report.speed[index],
+    for (const LoudSpeed& loud : report.loud_speeds) {
+        axes.axvline(report.speed[loud.index],
                      {.color = cplotplot::rgb(kPeakLineCyan), .line_width_pt = 0.8});
     }
     axes.set_title("Energy by speed and direction");
@@ -138,13 +124,15 @@ void draw_heatmap(cplotplot::Axes& axes, const VibrationsReport& report) {
 
 void draw_main_directions(cplotplot::Axes& axes, const VibrationsReport& report) {
     double highest = 0.0;
-    for (const NamedAngle& angle : named_angles(report.layout)) {
-        const std::span<const double> energy =
-            energies_at_angle(report, index_of_angle(report, angle.degrees));
+    const std::vector<MainDirection> directions = main_directions(report.layout);
+    for (std::size_t position = 0; position < directions.size(); ++position) {
+        const std::span<const double> energy = energies_in_direction(report, directions[position]);
         axes.plot(report.speed, energy,
-                  {.label = angle.name, .color = cplotplot::rgb(angle.color)});
+                  {.label = fmt::format("Along {}", directions[position].name),
+                   .color = cplotplot::rgb(kDirectionColors.at(position))});
         highest = std::max(highest, std::ranges::max(energy));
     }
+    mark_loud_speeds(axes, report);
     axes.set_title("Energy of the main directions");
     axes.set_xlabel("Speed (mm/s)");
     axes.set_ylabel("Energy");
@@ -184,11 +172,12 @@ std::vector<cplotplot::Readout> result_readouts(const VibrationsReport& report) 
          .value = fmt::format("{:.1f} %", report.symmetry_percent)},
         {.name = "Main motor resonance",
          .value = fmt::format("{:.1f} Hz", report.motors.resonance.frequency_hz)}};
-    const std::size_t bad_speeds = std::min(report.bad_speed_indices.size(), kMostReadoutsOfAKind);
-    for (std::size_t position = 0; position < bad_speeds; ++position) {
-        readouts.push_back({.name = "Speed to avoid",
-                            .value = fmt::format(
-                                "{:.0f} mm/s", report.speed[report.bad_speed_indices[position]])});
+    std::vector<LoudSpeed> loudest = report.loud_speeds;
+    std::ranges::stable_sort(loudest, std::ranges::greater{}, &LoudSpeed::energy);
+    loudest.resize(std::min(loudest.size(), kMostReadoutsOfAKind));
+    for (const LoudSpeed& loud : loudest) {
+        readouts.push_back({.name = fmt::format("Avoid along {}", loud.directions),
+                            .value = fmt::format("{:.0f} mm/s", report.speed[loud.index])});
     }
     const std::size_t quiet_speeds = std::min(report.quiet_speeds.size(), kMostReadoutsOfAKind);
     for (std::size_t position = 0; position < quiet_speeds; ++position) {
